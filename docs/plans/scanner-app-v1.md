@@ -1,5 +1,5 @@
 # Trail Monitor Tags Scanner App: V1
-Status: planned
+Status: in-progress
 Branch: feature/scanner-app-v1
 
 ## Goal
@@ -121,7 +121,7 @@ Marshals, entrance staff and responders can scan a rider's QR tag on an iPhone a
 Every task is done only when `npm run check` passes and its listed tests pass. The coordinator adds any new dependency between phases (`package.json` belongs to 1.1a/1.1b only).
 
 ### Phase 0: Workspace (coordinator)
-- [ ] 0.1 Prepare the workspace.
+- [x] 0.1 Prepare the workspace.
   - Rename the folder to `TrailMonitorTags` and restart the session there.
   - Run `git init`, then create branch `feature/scanner-app-v1`.
   - Add a `.gitignore` (`.DS_Store`, `.env*`, `node_modules`, `ios/`, `android/`, `*.zip`).
@@ -129,7 +129,7 @@ Every task is done only when `npm run check` passes and its listed tests pass. T
   - Install Maestro + Java with brew if missing.
 
 ### Phase 1a: Scaffold
-- [ ] 1.1a Create the Expo SDK 58 TS app in `mobile/`.
+- [x] 1.1a Create the Expo SDK 58 TS app in `mobile/`.
   - Install every runtime and dev dependency.
   - `app.config.ts`:
     - Variants: development, e2e, production (the e2e variant uses the guard from Decisions).
@@ -142,7 +142,7 @@ Every task is done only when `npm run check` passes and its listed tests pass. T
   - **agent:** implementer. **files:** `mobile/**`.
 
 ### Phase 1b: Tooling and docs (parallel)
-- [ ] 1.1b Set up tooling.
+- [x] 1.1b Set up tooling.
   - Lint and formatting: `eslint.config.js` (expo flat + prettier) and Prettier.
   - Jest (jest-expo) with `jest.setup.ts` mocks for secure-store, local-auth, camera and crypto (Node `createHash`).
   - A better-sqlite3 adapter for expo-sqlite.
@@ -150,13 +150,13 @@ Every task is done only when `npm run check` passes and its listed tests pass. T
   - `src/domain/types.ts`.
   - `src/logging/logger.ts`, with a PII-redaction test.
   - **agent:** implementer. **files:** `mobile/package.json`, `mobile/eslint.config.js`, `mobile/jest.config.js`, `mobile/jest.setup.ts`, `mobile/src/domain/**`, `mobile/src/logging/**`, `mobile/__tests__/logging/**`, `mobile/test-support/**`.
-- [ ] 1.2 Write `DESIGN.md` from the template.
+- [x] 1.2 Write `DESIGN.md` from the template.
   - Copy the 9 approved mockups from `~/.codex/generated_images/01a271d5-9674-7b50-8e29-3debd90f42d9/` into `docs/design/mockups/`, renamed by screen.
   - Map them to screens, noting the removed manual-entry and upload UI.
   - Take tokens from `Brand/Trail-Monitor-Tags.css`.
   - Add status colours from the mockups (green, orange, red, grey, yellow), each paired with an icon. Check WCAG AA contrast in light and dark.
   - **agent:** general. **files:** `DESIGN.md`, `docs/design/**`.
-- [ ] 1.3 Write the project `CLAUDE.md`.
+- [x] 1.3 Write the project `CLAUDE.md`.
   - What the app is, the split with dad's backend, commands, folder map.
   - Rules:
     - No PII in logs.
@@ -370,3 +370,9 @@ Every task is done only when `npm run check` passes and its listed tests pass. T
   - Already done: the brand pack was sent to dad, and he restyled his site with it. Ryan has a draft reply to dad covering the short code for manual entry, membership expiry in the API, a second contact + relationship, error examples, a reachable test URL, and a fresh activation code. Not yet confirmed as sent. Also add: how `cancelled` maps to API statuses, and whether lookup/roster can include tag valid-until.
   - Dad shared one live activation code in chat. It was deliberately not stored or used. Ask for a fresh one for 6.1.
   - Next action: Phase 0.1 via `/build-feature scanner-app-v1`.
+- 2026-12-15: Phases 0–1 done (build-feature).
+  - 0.1: git init on `feature/scanner-app-v1`. The root `.gitignore` scopes `ios/`/`android/` to `/mobile/`: macOS git is case-insensitive, so plain `ios/` had ignored `Brand/iOS`. Java 21 comes from brew. Brew refused Maestro because the Command Line Tools are older than Xcode 27, so Maestro 2.14.0 was installed from the official GitHub release zip into `~/.maestro`. Run it with `JAVA_HOME=$(brew --prefix openjdk@21)/libexec/openjdk.jdk/Contents/Home` and `MAESTRO_CLI_NO_ANALYTICS=1`.
+  - 1.1a: Expo 58.1.3, RN 0.88.2, React 19.3, TS 6.0. The dev build ran on the iPhone 17 Pro Simulator (placeholder screenshot checked). The production and e2e Info.plist has no ATS exceptions. The prod + DEMO guard throws. expo-dev-client native code links into Release builds but stays inactive; its `exp+` scheme is dev-only. npm audit: 0 high/critical, 22 moderate in build tooling (the only fix is a forced downgrade, so they are left).
+  - 1.1b: `npm run check` green (57 tests). Coordinator decision: a URL scheme per variant (`trailmonitortags`, `-dev`, `-demo`) to avoid deep-link collisions in the Simulator. Notes for later tasks: RNTL 14 render/act are async; never replace `process.env` with a new object in tests; the SQLite adapter and kv-store mocks live in `mobile/test-support/`.
+  - 1.2/1.3: DESIGN.md (all colour pairs pass AA; light status shades darkened slightly vs the mockups; dark status colours are agent picks) and the project CLAUDE.md.
+  - Deviation: commits are made per phase as checkpoints instead of one final commit, because of the build's size.

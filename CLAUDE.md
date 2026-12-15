@@ -1,0 +1,58 @@
+# Trail Monitor Tags: Scanner App
+
+Global rules in `~/.claude/CLAUDE.md` and the `/co-founder` skill apply. This file holds project specifics only.
+
+## What this is
+
+An iPhone (Android-ready) Expo / React Native scanner app for Trail Monitor Tags. Marshals, entrance staff and responders scan a rider's QR tag, see whether it is valid within ~2 s, and reach the rider's emergency contact, online or offline.
+
+## Split with "dad's backend"
+
+- The Trail Monitor Tags platform (owned by Ryan's dad) owns riders, tags, clubs, device activation codes and revocation.
+- This app only consumes the API contract (activate, tag lookup, roster download) documented in `docs/plans/scanner-app-discovery.md`.
+- The backend stores no scans. Scan history is device-only.
+- Never change or assume backend behaviour beyond that contract. Anything unconfirmed is `// ASSUMED` until task 6.1.
+
+## Commands (run from `mobile/`)
+
+- `npm run typecheck`, `npm run lint`, `npm test`
+- `npm run check`: typecheck + lint + test (run before every commit); `npm run format` / `format:check` (Prettier)
+- `npm run ios`: dev build in the Simulator (no Expo Go; SQLCipher needs a dev build)
+- `npm run ios:e2e`: Release build with the demo variant, for e2e
+- `npm run test:live`: env-gated tests against the real API (phase 6)
+- Maestro flows: `mobile/.maestro/`
+
+## Folder map
+
+- `Brand/`: logos and brand assets
+- `docs/`: `plans/` (feature plans), `decisions/` (ADRs), `design/`, `ROADMAP.md`
+- `DESIGN.md`: UI design system (source of truth for UI)
+- `mobile/`
+  - `app/`: expo-router routes
+  - `src/`: `api`, `storage`, `scan`, `session`, `feedback`, `settings`, `theme`, `components`, `features`, `domain`, `logging`
+  - `__tests__/`: tests (`features/<name>/**` for screens)
+  - `.maestro/`: e2e flows
+  - `scripts/`: tooling, incl. `check-no-demo-in-prod.sh`
+
+## Rules (MUST)
+
+- **No PII in logs** (tokens, QR IDs, names, phone numbers). Log only through the central logger in `mobile/src/logging`.
+- **Demo mode** is enabled only via an inline `require` gated on `process.env.EXPO_PUBLIC_DEMO_MODE === '1'`. Never top-level import fake or fixture code. The production bundle must pass the sentinel grep in `mobile/scripts/check-no-demo-in-prod.sh`.
+- **Activation codes** come only from env at runtime/test time. Never commit them (code, fixtures, docs, Maestro flows).
+- **Run `npm run check`** before commits.
+- **UI follows `DESIGN.md`** (tokens, components, light/dark).
+- **Storage (ADR 0001):**
+  - Auth token, scanner UUID and the random DB key (hex, passed as `x'…'`) live in SecureStore with `WHEN_UNLOCKED_THIS_DEVICE_ONLY`.
+  - A first-run flag in kv-store detects reinstall (the Keychain survives uninstall) and clears stale Keychain items.
+  - Roster and history live in the SQLCipher DB. Fail fast if `PRAGMA cipher_version` is empty.
+  - Settings live in the kv-store with no PII.
+  - A wipe (expiry, revocation, deactivation) deletes the DB file and the key.
+- **API errors:** one mapping table in `mobile/src/api/errors.ts`, marked `// ASSUMED` until the live contract check (task 6.1). Responses are zod-validated.
+- **Never send rider data, GPS or scan records to the backend.**
+
+## Pointers
+
+- Plan: `docs/plans/scanner-app-v1.md` (discovery: `docs/plans/scanner-app-discovery.md`)
+- Roadmap: `docs/ROADMAP.md`
+- ADRs: `docs/decisions/0001-offline-roster-storage.md`, `docs/decisions/0002-api-client-and-demo-mode.md`
+- Design: `DESIGN.md`
