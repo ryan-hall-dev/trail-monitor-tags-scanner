@@ -1,0 +1,372 @@
+# Trail Monitor Tags Scanner App: V1
+Status: planned
+Branch: feature/scanner-app-v1
+
+## Goal
+Marshals, entrance staff and responders can scan a rider's QR tag on an iPhone and see within about 2 s whether the tag is valid. They can also reach the rider's emergency contact, online or offline. All decisions trace to [scanner-app-discovery.md](scanner-app-discovery.md) (Q1–Q53 plus dad's API contract of 2026-12-15).
+
+## Scope
+### In
+- Expo (SDK 58, confirmed current stable at 1.1a) + React Native + TypeScript app in `mobile/`.
+  - Built as a development build plus an `e2e` Release variant. The codebase stays Android-ready.
+- Display name **Trail Monitor Tags**, the Summit Tag app icon, splash screen and logos from `Brand/`.
+- Device activation (code → UUID + token in Keychain), Face ID/passcode lock, revocation handling, local deactivation.
+- QR scanning (camera + torch).
+  - Five result statuses with a 3 s auto-reset on Valid.
+  - 10 s duplicate filter plus "previously scanned today".
+  - Sound, haptic and visual feedback.
+- Online lookup with a 2 s timeout, falling back to an encrypted offline roster (SHA-256 match), with roster expiry at `valid_until`.
+- Emergency (ICE) screen with one contact and direct calling. It can be reopened from history after re-authentication.
+- History of today's scans and daily stats (device-only, cleared at local midnight). Settings. Three tabs.
+- Demo mode (fake API, fake authenticator, fixtures, simulate-scan deep link) excluded from production builds, plus a printable test-QR sheet (Q31).
+- Test tooling: typecheck, lint, Jest unit/component/integration tests, Maestro e2e on the iOS Simulator.
+- `DESIGN.md`, project `CLAUDE.md`, READMEs.
+
+### Out (V1)
+- Manual tag-ID entry (deferred until dad supplies a short printed code).
+- Scan uploads or pending-upload UI (the backend stores no scans by design).
+- Displaying membership expiry and a secondary contact. Both fields are optional and appear only if the API later sends them.
+- Public or bystander emergency access (on hold).
+- Android build and testing, physical-device testing, TestFlight/App Store, push notifications, background sync (foreground only; iOS gives no reliable background schedule).
+
+## Decisions
+- **Build:** Expo `expo-dev-client` for development. There is also an `e2e` variant: Release configuration, `EXPO_PUBLIC_DEMO_MODE=1`, bundle ID `com.trailmonitortags.scanner.demo`.
+  - `app.config.ts` throws if a production variant has DEMO_MODE=1.
+  - The production bundle ID `com.trailmonitortags.scanner` is a placeholder until TestFlight.
+- **Folder:** the project folder is renamed to `/Users/ryan/Projects/apps/TrailMonitorTags` before the build. The app lives in `mobile/`.
+- **Libraries (all MIT/BSD/Apache, no copyleft):**
+  - Expo modules: expo-router, expo-camera, expo-secure-store, expo-local-authentication, expo-crypto, expo-sqlite (SQLCipher + `kv-store`), expo-haptics, expo-audio, expo-keep-awake, expo-network, expo-device.
+  - Also: zustand and zod.
+  - Dev only: jest-expo, @testing-library/react-native, better-sqlite3 (Jest SQLite shim), eslint-config-expo, prettier, and a QR generator for the test-QR sheet.
+  - Maestro CLI (Apache-2.0) is installed with brew, and needs Java.
+- **Storage:** see [ADR 0001](../decisions/0001-offline-roster-storage.md).
+  - Token and UUID go in SecureStore (`WHEN_UNLOCKED_THIS_DEVICE_ONLY`).
+  - The roster and history go in a SQLCipher DB. Its random key is stored as hex in SecureStore, validated as hex, and passed as `x'…'`.
+  - The `cipher_version` check is injectable, and the app throws if it returns empty.
+  - Settings live in `expo-sqlite/kv-store`, in a separate unencrypted store with no personal data. A wipe does not reset settings.
+  - A first-run flag in kv-store detects a reinstall (the iOS Keychain survives uninstall). If the flag is missing, the app clears the Keychain items.
+- **API layer:** see [ADR 0002](../decisions/0002-api-client-and-demo-mode.md).
+  - The `ApiClient` interface has an `HttpApiClient` (real) and a `FakeApiClient`, chosen in one factory.
+  - The factory selects the fake with an inline `if (process.env.EXPO_PUBLIC_DEMO_MODE === '1') { require(...) }`, never a top-level import.
+  - A production-bundle grep for a sentinel string (`TMT_DEMO_FIXTURE_SENTINEL` + a fixture rider name) proves exclusion.
+  - Requests send exactly the contract fields: activate sends `activation_code`, `device_name`, `platform`; lookup sends `qr_id`. Never rider data, GPS or scan records.
+- **Error mapping:** one table, marked `// ASSUMED` until 6.1.
+  - Activate: 401/403/404/422 map to `ActivationCodeRejectedError`, and expiry maps to `ActivationCodeExpiredError`. These **never wipe**.
+  - Authed endpoints: 401 maps to `DeviceRevokedError`.
+  - A 403 on lookup is re-checked with `GET /scanner/roster`, and the device is wiped only if that also returns 401/403. Otherwise the scan is treated as Unable to verify (unknown tag).
+  - 404 maps to `TagNotFoundError`.
+  - Timeouts, network errors and 5xx map to `NetworkError`. Schema mismatch maps to `ContractError`.
+- **Scan fallback:**
+  - `NetworkError` or `ContractError` falls back to the roster.
+  - `TagNotFoundError` returns Unable to verify (unknown tag) with no fallback.
+  - `DeviceRevokedError` is rethrown and leads to a wipe.
+  - Sync retries never retry 401/403.
+- **Status mapping:**
+  - A payload that isn't 64 hex characters → Invalid QR.
+  - The backend's `valid`, `expired` and `revoked` map to the matching statuses.
+  - An unknown or other-club tag → Unable to verify (unknown tag).
+  - An unrecognised backend status (e.g. `cancelled`) → Unable to verify, which fails safe.
+  - Offline: roster expired, no roster, or connection failed → Unable to verify with that reason.
+  - `valid_until` is checked at every offline lookup, not only by the purge.
+- **ICE button (Q6):** shown on Valid, Expired and Revoked when a contact exists. Never on Unable to verify or Invalid QR. Those results show no personal data at all (Q7).
+- **History:**
+  - Each row stores an encrypted snapshot: name, club, status, reason, emergency contact and source. That lets ICE reopen after the roster expires (Q20).
+  - Rows are cleared at local midnight and on wipe.
+  - "Previously scanned today" comes from history (Q14). The 10 s ignore window is in memory.
+- **Lock (Q9):**
+  - Unlock is required on cold start, on return from `background` after 5 min or more, and after 5 min idle in the foreground.
+  - The background timer starts only on `background`, never on `inactive`, because Face ID and permission prompts fire `inactive`.
+  - A privacy cover shows on `inactive`/`background`, except during the app's own auth prompt.
+  - If no device passcode is set, a blocking "Set a device passcode" screen shows.
+  - One shared `requestReauthentication()` serves lock, history → ICE, and deactivate.
+- **Route gating:**
+  - A pure `resolveRootRoute(session)` decides between onboarding, revoked, lock, passcode-required and tabs.
+  - It is applied with expo-router `Stack.Protected`.
+  - Deep links are handled in `app/+native-intent.tsx`, which is demo-gated with an inline `require`. They are queued or rejected while the app is locked or not activated.
+- **Wipe/sync race:**
+  - Sync is single-flight with an `AbortController` per run.
+  - The wipe aborts the sync and bumps a session generation counter. Writes check that counter first.
+  - The DB closes before its file is deleted.
+  - An interrupted wipe (key without DB, DB without key, key without token) is finished on the next launch.
+- **Revocation (Q21/Q26):** wipe the token, UUID, DB and key, then show Access Revoked. Recovery needs a new activation code.
+- **Deactivation (Q22/Q25):** re-authentication, then a local wipe, with a warning that the device stays registered until a Platform admin revokes it.
+- **Sync (Q11):** on launch, on foreground, on network regain, every 15 min while in the foreground, and manually. Timeout 15 s, 2 retries with backoff.
+- **Timeouts:** lookup 2 s, activate 10 s. Every request uses an `AbortController`.
+- **Activation:** the user enters only the code. `device_name` comes from `expo-device` (fallback "iPhone"), and `platform` is `ios`.
+- **Scanner elements (Q17, revised):**
+  - The scanner shows 7: club, online/offline, last sync, frame, torch, manual sync, today's count.
+  - Manual entry and pending uploads were removed.
+  - Keep-awake stays a Settings toggle.
+- **Camera:** a denied permission shows an explanation and an Open Settings button. With no camera (the Simulator), the screen renders cleanly.
+- **Sound:** sound respects the silent switch, and haptics always fire. Both have toggles (Q18).
+- **Logging:** a central `logger` strips tokens, QR IDs, names and phone numbers. It logs error kinds and field paths only.
+- **Domain types** (task 1.1b, `mobile/src/domain/types.ts`):
+  ```ts
+  type ScanStatus = 'valid' | 'expired' | 'revoked' | 'unable_to_verify' | 'invalid_qr';
+  type UnableToVerifyReason = 'unknown_tag' | 'roster_expired' | 'no_roster' | 'connection_failed' | 'unrecognised_status';
+  type VerificationSource = 'online' | 'offline';
+  interface EmergencyContact { name: string; phone: string }
+  interface ScanResult {
+    status: ScanStatus; reason?: UnableToVerifyReason; source?: VerificationSource;
+    qrId: string; riderName?: string; clubName?: string; emergencyContact?: EmergencyContact;
+    membershipValidUntil?: string; rosterSyncedAt?: string; previouslyScannedAt?: string; scannedAt: string;
+  }
+  interface RosterEntry { qrIdHash: string; riderName: string; clubName: string; tagStatus: string; emergencyContact?: EmergencyContact; membershipValidUntil?: string }
+  interface HistoryEntry extends Omit<ScanResult, 'qrId'> { id: string; qrId: string }
+  ```
+  Roster and error JSON shapes are **assumed** until 6.1. Their zod schemas are marked `// ASSUMED`.
+- **Route contract:** `/emergency/[historyId]` (built in 4b.2b, used by 4b.3).
+
+## Tasks
+Every task is done only when `npm run check` passes and its listed tests pass. The coordinator adds any new dependency between phases (`package.json` belongs to 1.1a/1.1b only).
+
+### Phase 0: Workspace (coordinator)
+- [ ] 0.1 Prepare the workspace.
+  - Rename the folder to `TrailMonitorTags` and restart the session there.
+  - Run `git init`, then create branch `feature/scanner-app-v1`.
+  - Add a `.gitignore` (`.DS_Store`, `.env*`, `node_modules`, `ios/`, `android/`, `*.zip`).
+  - Commit docs + `Brand/` (excluding the zip and the 2 MB PDF duplicate).
+  - Install Maestro + Java with brew if missing.
+
+### Phase 1a: Scaffold
+- [ ] 1.1a Create the Expo SDK 58 TS app in `mobile/`.
+  - Install every runtime and dev dependency.
+  - `app.config.ts`:
+    - Variants: development, e2e, production (the e2e variant uses the guard from Decisions).
+    - Plugins: camera, SQLCipher, faceID text, plus usage strings.
+    - Display name "Trail Monitor Tags", the `trailmonitortags` scheme.
+    - A dev-only ATS exception driven by `EXPO_PUBLIC_API_BASE_URL`.
+  - Copy `Brand/iOS/AppIcon.png`, the splash image and the logo SVGs into `mobile/assets/`.
+  - TS strict, `.env.example`.
+  - **Done when:** `expo run:ios` shows a placeholder screen in the iPhone 17 Pro Simulator, with a screenshot.
+  - **agent:** implementer. **files:** `mobile/**`.
+
+### Phase 1b: Tooling and docs (parallel)
+- [ ] 1.1b Set up tooling.
+  - Lint and formatting: `eslint.config.js` (expo flat + prettier) and Prettier.
+  - Jest (jest-expo) with `jest.setup.ts` mocks for secure-store, local-auth, camera and crypto (Node `createHash`).
+  - A better-sqlite3 adapter for expo-sqlite.
+  - Scripts: `typecheck`, `lint`, `test`, `check`, `ios`, `ios:e2e`.
+  - `src/domain/types.ts`.
+  - `src/logging/logger.ts`, with a PII-redaction test.
+  - **agent:** implementer. **files:** `mobile/package.json`, `mobile/eslint.config.js`, `mobile/jest.config.js`, `mobile/jest.setup.ts`, `mobile/src/domain/**`, `mobile/src/logging/**`, `mobile/__tests__/logging/**`, `mobile/test-support/**`.
+- [ ] 1.2 Write `DESIGN.md` from the template.
+  - Copy the 9 approved mockups from `~/.codex/generated_images/01a271d5-9674-7b50-8e29-3debd90f42d9/` into `docs/design/mockups/`, renamed by screen.
+  - Map them to screens, noting the removed manual-entry and upload UI.
+  - Take tokens from `Brand/Trail-Monitor-Tags.css`.
+  - Add status colours from the mockups (green, orange, red, grey, yellow), each paired with an icon. Check WCAG AA contrast in light and dark.
+  - **agent:** general. **files:** `DESIGN.md`, `docs/design/**`.
+- [ ] 1.3 Write the project `CLAUDE.md`.
+  - What the app is, the split with dad's backend, commands, folder map.
+  - Rules:
+    - No PII in logs.
+    - Demo mode only via the inline-require gate.
+    - Activation codes come only from env and are never committed.
+    - Run `npm run check` before commits.
+  - **agent:** general. **files:** `CLAUDE.md`.
+
+### Phase 2: Data layer (parallel)
+- [ ] 2.1 API layer in `mobile/src/api/`.
+  - Files:
+    - `schemas.ts` (zod) and `errors.ts` (the mapping table).
+    - The `ApiClient` interface.
+    - `HttpApiClient`, `createApiClient.ts`.
+    - `fake/FakeApiClient.ts` + `fake/fixtures.ts`: all statuses, an other-club tag, an unrecognised status, a roster expiring soon, revoke and network-off switches. Precompute `qr_id_hash` values with a Node script.
+  - `mobile/scripts/check-no-demo-in-prod.sh`: export with DEMO_MODE unset, ignore `.env`, grep for the sentinel. Run it now.
+  - `mobile/scripts/generate-test-qr-sheet.ts`: fixtures → a printable PNG/PDF.
+  - **Tests:**
+    - Headers and exact request bodies.
+    - Timeouts.
+    - Every error-mapping row, including activation never wiping and the 403 re-check.
+    - Fixtures validated against the schemas.
+  - **agent:** implementer. **files:** `mobile/src/api/**`, `mobile/scripts/**`, `mobile/__tests__/api/**`.
+- [ ] 2.2 Storage in `mobile/src/storage/`.
+  - **Files:**
+    - `secureCredentials.ts`.
+    - `database.ts`: open, hex key, injectable cipher check, close-then-delete `deleteDatabaseAndKey()`.
+    - `rosterRepository.ts`: atomic replace in one transaction, `findByHash`, meta (`valid_until`, `synced_at`), clear.
+    - `historyRepository.ts`:
+      - Insert a snapshot.
+      - List today's rows, `getById`, `findLatestTodayByQrId`.
+      - Stats, `clearBefore`.
+    - `settingsStorage.ts` + first-run flag (kv-store).
+  - **Tests:**
+    - Real SQL via better-sqlite3.
+    - Atomic swap.
+    - Midnight clear.
+    - Both cipher-check branches.
+    - Reinstall detection.
+  - **agent:** implementer. **files:** `mobile/src/storage/**`, `mobile/__tests__/storage/**`.
+
+### Phase 3: Services (parallel)
+- [ ] 3.1 Verification engine in `mobile/src/scan/`.
+  - **Payload and hashing:**
+    - `payload.ts`: 64-hex check, then lowercase.
+    - `hash.ts`: `sha256Hex` over expo-crypto.
+  - **Duplicate filter:** `duplicateFilter.ts`, a 10 s in-memory window.
+  - **`verifyScan.ts`:**
+    - Applies the fallback and status rules from Decisions.
+    - Sets `previouslyScannedAt` from history.
+    - Writes a snapshot of every result.
+  - **Tests:**
+    - Hash vector, including the "don't hex-decode" check.
+    - Every status and reason.
+    - Each fallback branch.
+    - Expiry at scan time.
+    - No PII for unknown or other-club tags.
+    - The duplicate window.
+    - An integration test with real repositories + `FakeApiClient`.
+  - **agent:** implementer. **files:** `mobile/src/scan/**`, `mobile/__tests__/scan/**`.
+- [ ] 3.2a Session in `mobile/src/session/`.
+  - `deviceSession.ts`: activate, credentials, `wipeDevice()` (abort sync, bump generation, close/delete DB, delete key and credentials), and interrupted-wipe recovery.
+  - `sessionStore.ts`: the store shape for all of 3.2.
+  - `reauth.ts`: `requestReauthentication()`, the passcode-present check, and a `DeviceAuthenticator` interface. The fake authenticator is demo-gated.
+  - `resolveRootRoute.ts`.
+  - **Tests:** wipe completeness, interrupted-wipe recovery, the route resolver table, and the no-passcode case.
+  - **agent:** implementer. **files:** `deviceSession.ts`, `sessionStore.ts`, `reauth.ts`, `resolveRootRoute.ts`, `mobile/src/session/fake/**`, `mobile/__tests__/session/session/**`.
+- [ ] 3.2b Lock in `mobile/src/session/lockController.ts`.
+  - The lock rules from Decisions, using AppState and an idle timer.
+  - Ignores `inactive` and the app's own prompts.
+  - The privacy cover flag.
+  - **Tests:** fake timers and every transition.
+  - **agent:** implementer. **files:** `lockController.ts`, `mobile/__tests__/session/lock/**`.
+- [ ] 3.2c Sync and midnight reset.
+  - `rosterSync.ts`:
+    - Triggers per Decisions; single-flight with abort and the generation check.
+    - Bounded retries, never on 401/403.
+    - Expiry purge and wipe on revoke.
+  - `midnightReset.ts`.
+  - **Tests:**
+    - Concurrent triggers produce one download.
+    - Wipe during sync leaves no data.
+    - Retry rules.
+    - Purge.
+  - **agent:** implementer. **files:** `rosterSync.ts`, `midnightReset.ts`, `mobile/__tests__/session/sync/**`.
+- [ ] 3.3 Feedback and settings.
+  - Feedback in `mobile/src/feedback/`: success and warning sound + haptic patterns, using two CC0 or self-generated sounds in `mobile/assets/sounds/` (licence noted).
+  - Settings in `mobile/src/settings/settingsStore.ts` over `settingsStorage`.
+  - **Tests:** the toggles are respected.
+  - **agent:** implementer. **files:** `mobile/src/feedback/**`, `mobile/src/settings/**`, `mobile/assets/sounds/**`, `mobile/__tests__/feedback/**`.
+
+### Phase 4a: Theme and shell (in order)
+- [ ] 4a.1 Theme + components.
+  - Theme in `mobile/src/theme/`: light/dark tokens from DESIGN.md, following the system or the Settings override.
+  - Components in `mobile/src/components/`, each with a test: Button, Card, ScreenHeader, StatusBadge (colour + icon + label), ConnectivityPill, InfoRow, PrivacyCover.
+  - **files:** `mobile/src/theme/**`, `mobile/src/components/**`, `mobile/__tests__/components/**`.
+- [ ] 4a.2 Root gate + tabs.
+  - `app/_layout.tsx`: `Stack.Protected` via `resolveRootRoute`, the privacy cover, the midnight reset and the sync lifecycle.
+  - `app/(tabs)/_layout.tsx`, plus placeholders `index.tsx`, `history.tsx` and `settings.tsx`.
+  - **Tests:** the gate renders the right stack.
+  - **files:** `mobile/app/_layout.tsx`, `mobile/app/(tabs)/**`, `mobile/__tests__/app/**`.
+
+### Phase 4b: Screens (parallel; DESIGN.md tokens + 4a components; tests in `mobile/__tests__/features/<name>/**`)
+- [ ] 4b.1 Onboarding.
+  - `activate.tsx`: paste, uppercase, rejected/expired errors that never wipe.
+  - `activated.tsx`: club confirmation and the first authentication.
+  - `roster-ready.tsx`: first sync and camera permission.
+  - **files:** `mobile/app/(onboarding)/**`, `mobile/src/features/onboarding/**`.
+- [ ] 4b.2a Scanner.
+  - `app/(tabs)/index.tsx` + `src/features/scanner/**`.
+  - The 7 elements, torch, the denied and no-camera states, and keep-awake when enabled.
+  - `app/+native-intent.tsx`: the demo-gated `debug/scan` deep link, respecting the gate.
+  - **files:** the paths above.
+- [ ] 4b.2b Results + ICE.
+  - `src/features/scan-result/**`:
+    - Five panels.
+    - The Valid 3 s countdown, which pauses while ICE is open.
+    - The Offline badge with sync time, and the Unable-to-verify reason + next action.
+    - The ICE button rule.
+    - Feedback calls.
+  - `app/emergency/[historyId].tsx`: one contact with `tel:` calling, and no auto-dismiss.
+  - **files:** the paths above.
+- [ ] 4b.3 History.
+  - `app/(tabs)/history.tsx` + `src/features/history/**`.
+  - Stats header, today's list (newest first), and tap → `requestReauthentication()` → `/emergency/[historyId]`.
+  - **files:** the paths above.
+- [ ] 4b.4 Settings + lock + revoked + passcode-required.
+  - `app/(tabs)/settings.tsx` + `src/features/settings/**`.
+  - Settings groups:
+    - Registration.
+    - Sync status and manual sync.
+    - Preferences.
+    - About.
+    - Deactivate, with re-auth and a warning.
+  - Screens: `app/lock.tsx`, `app/revoked.tsx`, `app/passcode-required.tsx`.
+  - **files:** the paths above.
+- All 4b tasks: **agent:** implementer.
+
+### Phase 5: Verification and docs (parallel)
+- [ ] 5.1a Maestro onboarding and security flows in `mobile/.maestro/onboarding-security/`, run against the e2e build with `clearState` + `clearKeychain`.
+  - Flows:
+    - Activate, including a rejected code.
+    - Lock and unlock (fake authenticator).
+    - Revoke → wipe → revoked screen.
+    - Deactivate.
+    - A deep link while locked is blocked.
+  - **agent:** implementer.
+- [ ] 5.1b Maestro scanning flows in `mobile/.maestro/scanning/`.
+  - Each status via the deep link.
+  - Valid auto-reset.
+  - Duplicate scan.
+  - Offline fallback, including "offline Valid" proving the real expo-crypto hash matches.
+  - Expired roster.
+  - History → ICE.
+  - Settings toggles.
+  - Screenshots of every screen in light and dark (scratchpad).
+  - **agent:** implementer.
+- [ ] 5.2 `README.md` + `mobile/README.md`: setup, variants, env vars, demo mode, tests, test-QR sheet, connecting to dad's backend. **agent:** general.
+
+### Phase 6: Real backend milestone (blocked on dad)
+- [ ] 6.1 Live contract check. **Blocked until dad provides:**
+  - A dev URL reachable from Ryan's Mac (Herd Expose or ngrok HTTPS).
+  - A fresh activation code, from env only.
+  - The QR text of one test tag.
+
+  Then:
+  - Run `npm run test:live`, an env-gated Jest suite that never runs in the default `test`: activate → lookup → roster → hash match.
+  - Reuse the same credentials in the Simulator via the deep link, so only one code is spent.
+  - Update the schemas and error table, removing `// ASSUMED`.
+
+  **agent:** implementer + coordinator. **files:** `mobile/__tests__/live/**`, `mobile/src/api/schemas.ts`, `mobile/src/api/errors.ts`.
+
+## Test plan
+- **Tooling (agreed with Ryan on 2026-12-15):**
+  - `tsc --noEmit`, `expo lint`, Jest (jest-expo + RNTL + better-sqlite3).
+  - Maestro on the iOS 26.5 Simulator (iPhone 17 Pro) against the e2e Release variant.
+- **Critical flows:**
+  - Activation:
+    - Unit tests plus Maestro.
+    - A rejected code never wipes.
+  - Permissions:
+    - Club isolation: the other-club fixture shows no personal data.
+    - Revocation wipe, including the 403 re-check.
+    - Lock and re-auth.
+    - A blocked deep link while locked.
+    - No-passcode handling.
+  - Data writes:
+    - Atomic roster swap.
+    - History snapshot + midnight clear.
+    - Complete wipe.
+    - Wipe during sync.
+    - Interrupted-wipe recovery.
+  - Offline:
+    - Fallback branches.
+    - Expiry at scan time.
+    - The real-runtime hash check in Maestro.
+- **Privacy:**
+  - A logger redaction test.
+  - Exact request-body tests.
+  - The production-bundle sentinel grep (from 2.1 onward).
+  - A check that production config has no ATS exception or arbitrary loads.
+- **Process:**
+  - `/quality-check` after each phase.
+  - After 4b and 5, run the app in the Simulator and compare screenshots with the DESIGN.md mockups.
+- **Not verifiable here:**
+  - Real camera scanning, real Face ID and Keychain enforcement need a physical iPhone and Apple developer signing (a later milestone).
+  - The live backend needs 6.1.
+
+## Log
+- 2026-12-15: Plan approved by Ryan. Folder renamed from `Trailmonitor ` (trailing space) to `TrailMonitorTags`. Previous chat history (Claude Code + Codex discovery) is not carried into new sessions; these docs are the source of truth.
+  - Already done: the brand pack was sent to dad, and he restyled his site with it. Ryan has a draft reply to dad covering the short code for manual entry, membership expiry in the API, a second contact + relationship, error examples, a reachable test URL, and a fresh activation code. Not yet confirmed as sent. Also add: how `cancelled` maps to API statuses, and whether lookup/roster can include tag valid-until.
+  - Dad shared one live activation code in chat. It was deliberately not stored or used. Ask for a fresh one for 6.1.
+  - Next action: Phase 0.1 via `/build-feature scanner-app-v1`.

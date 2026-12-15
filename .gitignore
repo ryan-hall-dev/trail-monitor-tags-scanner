@@ -1,0 +1,11 @@
+.DS_Store
+.env*
+!.env.example
+node_modules/
+/mobile/ios/
+/mobile/android/
+*.zip
+/TMT-Brand.pdf
+.expo/
+coverage/
+dist/
