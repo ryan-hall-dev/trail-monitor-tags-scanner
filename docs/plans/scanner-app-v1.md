@@ -199,7 +199,7 @@ Every task is done only when `npm run check` passes and its listed tests pass. T
   - **agent:** implementer. **files:** `mobile/src/storage/**`, `mobile/__tests__/storage/**`.
 
 ### Phase 3: Services (parallel)
-- [ ] 3.1 Verification engine in `mobile/src/scan/`.
+- [x] 3.1 Verification engine in `mobile/src/scan/`.
   - **Payload and hashing:**
     - `payload.ts`: 64-hex check, then lowercase.
     - `hash.ts`: `sha256Hex` over expo-crypto.
@@ -217,20 +217,20 @@ Every task is done only when `npm run check` passes and its listed tests pass. T
     - The duplicate window.
     - An integration test with real repositories + `FakeApiClient`.
   - **agent:** implementer. **files:** `mobile/src/scan/**`, `mobile/__tests__/scan/**`.
-- [ ] 3.2a Session in `mobile/src/session/`.
+- [x] 3.2a Session in `mobile/src/session/`.
   - `deviceSession.ts`: activate, credentials, `wipeDevice()` (abort sync, bump generation, close/delete DB, delete key and credentials), and interrupted-wipe recovery.
   - `sessionStore.ts`: the store shape for all of 3.2.
   - `reauth.ts`: `requestReauthentication()`, the passcode-present check, and a `DeviceAuthenticator` interface. The fake authenticator is demo-gated.
   - `resolveRootRoute.ts`.
   - **Tests:** wipe completeness, interrupted-wipe recovery, the route resolver table, and the no-passcode case.
   - **agent:** implementer. **files:** `deviceSession.ts`, `sessionStore.ts`, `reauth.ts`, `resolveRootRoute.ts`, `mobile/src/session/fake/**`, `mobile/__tests__/session/session/**`.
-- [ ] 3.2b Lock in `mobile/src/session/lockController.ts`.
+- [x] 3.2b Lock in `mobile/src/session/lockController.ts`.
   - The lock rules from Decisions, using AppState and an idle timer.
   - Ignores `inactive` and the app's own prompts.
   - The privacy cover flag.
   - **Tests:** fake timers and every transition.
   - **agent:** implementer. **files:** `lockController.ts`, `mobile/__tests__/session/lock/**`.
-- [ ] 3.2c Sync and midnight reset.
+- [x] 3.2c Sync and midnight reset.
   - `rosterSync.ts`:
     - Triggers per Decisions; single-flight with abort and the generation check.
     - Bounded retries, never on 401/403.
@@ -242,7 +242,7 @@ Every task is done only when `npm run check` passes and its listed tests pass. T
     - Retry rules.
     - Purge.
   - **agent:** implementer. **files:** `rosterSync.ts`, `midnightReset.ts`, `mobile/__tests__/session/sync/**`.
-- [ ] 3.3 Feedback and settings.
+- [x] 3.3 Feedback and settings.
   - Feedback in `mobile/src/feedback/`: success and warning sound + haptic patterns, using two CC0 or self-generated sounds in `mobile/assets/sounds/` (licence noted).
   - Settings in `mobile/src/settings/settingsStore.ts` over `settingsStorage`.
   - **Tests:** the toggles are respected.
@@ -390,3 +390,23 @@ Every task is done only when `npm run check` passes and its listed tests pass. T
     - Never nest DB calls.
     - When `loadDeviceCredentials()` is null but `hasDatabaseKey()` is true, run `deleteDatabaseAndKey()`.
     - Take the activated club name from the roster, because the activate response has none.
+- 2026-12-16: Phase 3 done. `npm run check`: 562 tests. The sentinel script passes, including the demo authenticator marker.
+  - Reviewer: no blockers. All should-fix items are fixed:
+    - Activation always starts on a fresh DB and key.
+    - A wipe always attempts DB deletion even if the credential delete fails.
+    - Activation bumps the session generation, and a stale sync can't wipe or write into a new session.
+    - A DB open failure during activation rolls back the credentials.
+    - A passcode-check failure fails closed.
+    - A half-failed revoke wipe is finished at the next launch and reports `revoked`.
+    - Only NetworkError is retried.
+    - `appLock.ts` is one lock source of truth: `startAppLock`, `unlockApp`, `recordAppActivity` and `onReturnedFromBackground`. Never unlock via `setLocked(false)` directly.
+    - The duplicate filter is keyed on the trimmed raw payload.
+  - Phase 4 wiring rules:
+    - Call `initializeDeviceSession()`, then start roster sync (`getSharedApiClient()`) and the midnight reset.
+    - Pass `onReturnedFromBackground` to `startAppLock`: run `refreshDevicePasscodeStatus`, `notifyAppForegrounded`, and `midnightReset.runNow`.
+    - Call `recordAppActivity()` on every accepted scan and on touches.
+    - The scan screen drops `StaleScanSessionError`, wipes on `DeviceRevokedError`, ignores `RequestCancelledError`, and keeps one duplicate filter per screen lifetime.
+    - The onboarding roster-ready screen calls `syncNow('manual')`, and the last onboarding screen calls `completeOnboarding()`.
+    - The revoked screen's "Activate again" calls `acknowledgeRevokedNotice()`.
+    - Haptics have a Settings toggle (Q18); DESIGN.md is aligned.
+  - Not verifiable here: real sound and haptics, and the silent switch (needs a physical iPhone).

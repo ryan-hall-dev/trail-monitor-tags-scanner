@@ -149,7 +149,7 @@ Dark status fg on Pine surface: 7.23, 6.37, 5.31, 7.35, 8.76 (valid..invalid). A
 **Adjustments:** the first-pass light fg shades (valid `#1B7F3B`, expired `#B45309`, invalid `#8A6500`) failed 4.5:1 against their tint discs (4.36, 4.07, 4.47). They were darkened to `#166A32`, `#9A4507`, `#7A5800`. Light `border` was set to `#5F7F6F` (the mockup outline is lighter than 3:1). Status fg shades in the mockups are slightly brighter than the final tokens; use the tokens.
 
 ## 10. Motion and feedback
-- Result feedback: haptic always (success for Valid, warning for Expired/Unable/Invalid, error for Revoked); sound per Settings toggle and respects the silent switch; visual result panel always.
+- Result feedback: haptic per Settings toggle, on by default and unaffected by the silent switch (success for Valid, warning for Expired/Unable/Invalid, error for Revoked); sound per Settings toggle and respects the silent switch (Q18); visual result panel always.
 - Valid countdown: 3 s linear progress bar, paused while ICE is open. Result transition: 150 ms fade (instant with Reduce Motion).
 - Tap feedback: opacity .7 on press. No other decorative motion.
 

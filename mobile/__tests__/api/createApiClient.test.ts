@@ -1,9 +1,17 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 
-import { createApiClient } from '../../src/api/createApiClient';
+import {
+  createApiClient,
+  getSharedApiClient,
+  resetSharedApiClientForTests,
+} from '../../src/api/createApiClient';
 import { FakeApiClient } from '../../src/api/fake/FakeApiClient';
 import { HttpApiClient } from '../../src/api/HttpApiClient';
+import {
+  DEMO_AUTHENTICATOR_SENTINEL,
+  fakeDeviceAuthenticator,
+} from '../../src/session/fake/FakeDeviceAuthenticator';
 
 // Keys are set and deleted in place: Expo's babel transform reads EXPO_PUBLIC_* through the
 // original process.env object, so replacing the object would not be seen.
@@ -22,6 +30,7 @@ function restoreEnvironmentKey(
 }
 
 afterEach(() => {
+  resetSharedApiClientForTests();
   restoreEnvironmentKey('EXPO_PUBLIC_DEMO_MODE', originalDemoMode);
   restoreEnvironmentKey('EXPO_PUBLIC_API_BASE_URL', originalApiBaseUrl);
 });
@@ -65,6 +74,44 @@ describe('createApiClient', () => {
   });
 });
 
+describe('getSharedApiClient', () => {
+  it('creates one client and reuses it for every later call', () => {
+    delete process.env.EXPO_PUBLIC_DEMO_MODE;
+    process.env.EXPO_PUBLIC_API_BASE_URL = 'https://tags.example.test';
+
+    const firstApiClient = getSharedApiClient();
+
+    expect(firstApiClient).toBeInstanceOf(HttpApiClient);
+    expect(getSharedApiClient()).toBe(firstApiClient);
+  });
+
+  it('keeps the demo gate: the shared client is the fake only in demo mode', () => {
+    process.env.EXPO_PUBLIC_DEMO_MODE = '1';
+
+    expect(getSharedApiClient()).toBeInstanceOf(FakeApiClient);
+  });
+
+  it('fails fast without a base URL and retries creation on the next call', () => {
+    delete process.env.EXPO_PUBLIC_DEMO_MODE;
+    delete process.env.EXPO_PUBLIC_API_BASE_URL;
+
+    expect(() => getSharedApiClient()).toThrow(/EXPO_PUBLIC_API_BASE_URL is not set/);
+
+    process.env.EXPO_PUBLIC_API_BASE_URL = 'https://tags.example.test';
+    expect(getSharedApiClient()).toBeInstanceOf(HttpApiClient);
+  });
+
+  it('returns a new client after the test reset', () => {
+    delete process.env.EXPO_PUBLIC_DEMO_MODE;
+    process.env.EXPO_PUBLIC_API_BASE_URL = 'https://tags.example.test';
+    const firstApiClient = getSharedApiClient();
+
+    resetSharedApiClientForTests();
+
+    expect(getSharedApiClient()).not.toBe(firstApiClient);
+  });
+});
+
 describe('demo code isolation', () => {
   const mobileDirectory = join(__dirname, '..', '..');
 
@@ -75,6 +122,24 @@ describe('demo code isolation', () => {
       return /\.tsx?$/.test(entryName) ? [entryPath] : [];
     });
   }
+
+  it('keeps the fake authenticator sentinel in sync with scripts/check-no-demo-in-prod.sh', () => {
+    const bundleCheckScript = readFileSync(
+      join(mobileDirectory, 'scripts', 'check-no-demo-in-prod.sh'),
+      'utf8',
+    );
+    const probeEntrySource = readFileSync(
+      join(mobileDirectory, 'scripts', 'bundle-check', 'demoGateProbeEntry.ts'),
+      'utf8',
+    );
+
+    expect(DEMO_AUTHENTICATOR_SENTINEL).toBe('TMT_DEMO_AUTHENTICATOR_SENTINEL');
+    expect(fakeDeviceAuthenticator.demoAuthenticatorSentinel).toBe(DEMO_AUTHENTICATOR_SENTINEL);
+    expect(bundleCheckScript).toContain(
+      `DEMO_AUTHENTICATOR_SENTINEL='${DEMO_AUTHENTICATOR_SENTINEL}'`,
+    );
+    expect(probeEntrySource).toContain('getDeviceAuthenticator');
+  });
 
   it('never imports fake API code at top level from app or src (outside src/api/fake)', () => {
     const fakeDirectory = join(mobileDirectory, 'src', 'api', 'fake');

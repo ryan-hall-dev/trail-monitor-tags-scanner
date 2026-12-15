@@ -21,3 +21,19 @@ export function createApiClient(): ApiClient {
   }
   return new HttpApiClient({ apiBaseUrl });
 }
+
+let sharedApiClient: ApiClient | null = null;
+
+/** The one ApiClient the app uses (created on first call, then reused for the process). */
+export function getSharedApiClient(): ApiClient {
+  sharedApiClient ??= createApiClient();
+  return sharedApiClient;
+}
+
+/** Test-only: forgets the shared client so the next call reads the environment again. */
+export function resetSharedApiClientForTests(): void {
+  if (process.env.JEST_WORKER_ID === undefined) {
+    throw new Error('resetSharedApiClientForTests() may only run under Jest.');
+  }
+  sharedApiClient = null;
+}

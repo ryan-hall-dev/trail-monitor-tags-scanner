@@ -25,6 +25,8 @@ export const DEFAULT_APP_SETTINGS: Readonly<AppSettings> = {
 const SETTING_STORAGE_KEY_PREFIX = 'settings.';
 const FIRST_RUN_COMPLETED_STORAGE_KEY = 'first_run_completed';
 const FIRST_RUN_COMPLETED_VALUE = '1';
+const REVOKED_NOTICE_PENDING_STORAGE_KEY = 'revoked_notice_pending';
+const REVOKED_NOTICE_PENDING_VALUE = '1';
 const THEME_PREFERENCES: readonly ThemePreference[] = ['system', 'light', 'dark'];
 
 const isBoolean = (value: unknown): value is boolean => typeof value === 'boolean';
@@ -77,6 +79,22 @@ export function hasCompletedFirstRun(): boolean {
 
 export function markFirstRunCompleted(): void {
   Storage.setItemSync(FIRST_RUN_COMPLETED_STORAGE_KEY, FIRST_RUN_COMPLETED_VALUE);
+}
+
+/**
+ * True after a revocation wipe until the user starts a new activation, so a relaunch still shows
+ * Access Revoked instead of onboarding (the wipe deleted everything else). A flag only, no PII.
+ */
+export function isRevokedNoticePending(): boolean {
+  return Storage.getItemSync(REVOKED_NOTICE_PENDING_STORAGE_KEY) === REVOKED_NOTICE_PENDING_VALUE;
+}
+
+export function setRevokedNoticePending(isRevokedNoticePendingNow: boolean): void {
+  if (isRevokedNoticePendingNow) {
+    Storage.setItemSync(REVOKED_NOTICE_PENDING_STORAGE_KEY, REVOKED_NOTICE_PENDING_VALUE);
+  } else {
+    Storage.removeItemSync(REVOKED_NOTICE_PENDING_STORAGE_KEY);
+  }
 }
 
 /**

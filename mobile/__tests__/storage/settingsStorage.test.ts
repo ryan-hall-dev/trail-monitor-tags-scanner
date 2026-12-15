@@ -16,7 +16,9 @@ import {
   detectReinstallAndClearKeychain,
   getSettings,
   hasCompletedFirstRun,
+  isRevokedNoticePending,
   markFirstRunCompleted,
+  setRevokedNoticePending,
   setSetting,
 } from '../../src/storage/settingsStorage';
 
@@ -81,6 +83,33 @@ describe('settingsStorage', () => {
         'settings.themePreference': '"light"',
         first_run_completed: '1',
       });
+    });
+  });
+
+  describe('revoked notice flag', () => {
+    it('is not pending by default', () => {
+      expect(isRevokedNoticePending()).toBe(false);
+    });
+
+    it('persists as a bare flag (no personal data) and can be cleared', () => {
+      setRevokedNoticePending(true);
+
+      expect(isRevokedNoticePending()).toBe(true);
+      expect(keyValueStoreMock.getAllItems()).toEqual({ revoked_notice_pending: '1' });
+
+      setRevokedNoticePending(false);
+
+      expect(isRevokedNoticePending()).toBe(false);
+      expect(keyValueStoreMock.getAllItems()).toEqual({});
+    });
+
+    it('survives a database wipe', async () => {
+      setRevokedNoticePending(true);
+      await openEncryptedDatabase();
+
+      await deleteDatabaseAndKey();
+
+      expect(isRevokedNoticePending()).toBe(true);
     });
   });
 

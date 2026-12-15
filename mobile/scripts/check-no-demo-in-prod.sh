@@ -1,18 +1,22 @@
 #!/usr/bin/env bash
-# Proves demo code (FakeApiClient + fixtures) never reaches a production bundle (CLAUDE.md, ADR 0002).
+# Proves demo code (FakeApiClient + fixtures, FakeDeviceAuthenticator) never reaches a production
+# bundle (CLAUDE.md, ADR 0002).
 #
 #   bash scripts/check-no-demo-in-prod.sh        (from mobile/)
 #
 # Every bundle is built with EXPO_NO_DOTENV=1 (dotenv files are not loaded) and a cleared Metro cache.
-#   1. Probe bundle of the ApiClient factory (scripts/bundle-check/demoGateProbeEntry.ts):
-#      production must NOT contain the markers; demo MUST contain them (so the grep is meaningful).
-#   2. The real app (`expo export --platform ios`): production must NOT contain the markers. The
-#      demo export must contain them once app code calls createApiClient; until then it only warns.
+#   1. Probe bundle of the demo-gated factories, createApiClient and getDeviceAuthenticator
+#      (scripts/bundle-check/demoGateProbeEntry.ts): production must NOT contain any marker; demo
+#      MUST contain all of them (so the grep is meaningful).
+#   2. The real app (`expo export --platform ios`): production must NOT contain any marker. The
+#      demo export must contain the fixture markers once app code calls createApiClient; until then
+#      it only warns.
 # Exits non-zero on any failure.
 set -euo pipefail
 
 readonly DEMO_SENTINEL='TMT_DEMO_FIXTURE_SENTINEL'
 readonly DEMO_RIDER_NAME='Zebedee Quillfeather' # DEMO_FIXTURE_DISTINCTIVE_RIDER_NAME in fixtures.ts
+readonly DEMO_AUTHENTICATOR_SENTINEL='TMT_DEMO_AUTHENTICATOR_SENTINEL' # FakeDeviceAuthenticator.ts
 readonly PLACEHOLDER_API_BASE_URL='https://bundle-check.invalid'
 readonly PROBE_ENTRY_FILE='scripts/bundle-check/demoGateProbeEntry.ts'
 readonly REAL_CLIENT_MARKER='/api/v1/tags/lookup' # API_PATHS.lookup in src/api/schemas.ts
@@ -58,7 +62,7 @@ failure_count=0
 
 expect_no_demo_markers() {
   local description="$1" path="$2"
-  for marker in "$DEMO_SENTINEL" "$DEMO_RIDER_NAME"; do
+  for marker in "$DEMO_SENTINEL" "$DEMO_RIDER_NAME" "$DEMO_AUTHENTICATOR_SENTINEL"; do
     if contains_marker "$marker" "$path"; then
       echo "FAIL: $description contains demo marker \"$marker\"."
       failure_count=$((failure_count + 1))
@@ -68,9 +72,10 @@ expect_no_demo_markers() {
   echo "PASS: $description contains no demo markers."
 }
 
+# Optional third argument: an extra marker the bundle must contain too.
 expect_demo_markers() {
-  local description="$1" path="$2"
-  for marker in "$DEMO_SENTINEL" "$DEMO_RIDER_NAME"; do
+  local description="$1" path="$2" extra_marker="${3:-}"
+  for marker in "$DEMO_SENTINEL" "$DEMO_RIDER_NAME" ${extra_marker:+"$extra_marker"}; do
     if ! contains_marker "$marker" "$path"; then
       echo "FAIL: $description is missing demo marker \"$marker\", so the grep proves nothing."
       failure_count=$((failure_count + 1))
@@ -80,7 +85,7 @@ expect_demo_markers() {
   echo "PASS: $description contains the demo markers (the grep is meaningful)."
 }
 
-echo "Bundling the ApiClient factory probe (production)..."
+echo "Bundling the demo-gate probe (production)..."
 bundle_probe run_expo_for_production "$work_directory/probe-production/main.jsbundle"
 expect_no_demo_markers "Production probe bundle" "$work_directory/probe-production/main.jsbundle"
 # Guards against a vacuous pass: the probe must really contain the factory and the HTTP client.
@@ -91,9 +96,10 @@ else
   failure_count=$((failure_count + 1))
 fi
 
-echo "Bundling the ApiClient factory probe (demo)..."
+echo "Bundling the demo-gate probe (demo)..."
 bundle_probe run_expo_for_demo "$work_directory/probe-demo/main.jsbundle"
-expect_demo_markers "Demo probe bundle" "$work_directory/probe-demo/main.jsbundle"
+expect_demo_markers "Demo probe bundle" "$work_directory/probe-demo/main.jsbundle" \
+  "$DEMO_AUTHENTICATOR_SENTINEL"
 
 echo "Exporting the app for iOS (production)..."
 export_app run_expo_for_production "$work_directory/app-production"
