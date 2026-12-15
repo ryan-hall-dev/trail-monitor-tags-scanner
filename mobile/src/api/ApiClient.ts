@@ -1,0 +1,53 @@
+// The app's only view of dad's backend (ADR 0002). Two implementations: HttpApiClient (real) and
+// FakeApiClient (demo mode), chosen in createApiClient. Every method rejects with the typed errors
+// in ./errors; an AbortSignal from the caller cancels with RequestCancelledError.
+import type { EmergencyContact, RosterEntry } from '../domain/types';
+
+export type DevicePlatform = 'ios' | 'android';
+
+export interface ActivateDeviceRequest {
+  activationCode: string;
+  deviceName: string;
+  platform: DevicePlatform;
+}
+
+export interface DeviceActivation {
+  scannerUuid: string;
+  authenticationToken: string;
+}
+
+export interface TagLookupRequest {
+  // The scanned 64-hex QR text, already validated and lowercased by the scan layer.
+  qrId: string;
+}
+
+// Only what authenticated calls need. The contract sends no scanner-UUID header, so a stored
+// credentials object with more fields can be passed as-is.
+export interface ApiCredentials {
+  authenticationToken: string;
+}
+
+export interface TagLookupResult {
+  // Raw backend status. 'valid' | 'expired' | 'revoked' are known; anything else (e.g.
+  // 'cancelled') is kept so the scan layer can map it to Unable to verify.
+  tagStatus: string;
+  riderName: string;
+  clubName: string;
+  emergencyContact?: EmergencyContact;
+}
+
+export interface RosterDownload {
+  // ISO 8601 instant after which the roster and its personal data must not be used.
+  validUntil: string;
+  entries: RosterEntry[];
+}
+
+export interface ApiClient {
+  activateDevice(request: ActivateDeviceRequest, signal?: AbortSignal): Promise<DeviceActivation>;
+  lookupTag(
+    request: TagLookupRequest,
+    credentials: ApiCredentials,
+    signal?: AbortSignal,
+  ): Promise<TagLookupResult>;
+  downloadRoster(credentials: ApiCredentials, signal?: AbortSignal): Promise<RosterDownload>;
+}

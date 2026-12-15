@@ -4,6 +4,7 @@ import { cameraMock } from './test-support/cameraMock';
 import { keyValueStoreMock } from './test-support/keyValueStoreMock';
 import { localAuthenticationMock } from './test-support/localAuthenticationMock';
 import { secureStoreMock } from './test-support/secureStoreMock';
+import { resetDatabaseModuleStateForTests } from './src/storage/database';
 import { sqliteAdapter } from './test-support/sqliteBetterSqlite3Adapter';
 
 jest.mock(
@@ -33,5 +34,7 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
+  // Module state first: it closes its connection before the adapter deletes the files.
+  await resetDatabaseModuleStateForTests();
   await sqliteAdapter.reset();
 });

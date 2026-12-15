@@ -64,6 +64,88 @@ describe('sqliteBetterSqlite3Adapter', () => {
     expect(await database.isInTransactionAsync()).toBe(false);
   });
 
+  it('executes a prepared statement with positional, variadic and named parameters', async () => {
+    const database = await openWithRidersTable();
+    const insertStatement = await database.prepareAsync(
+      'INSERT INTO riders (name, active) VALUES ($name, $active)',
+    );
+    const positionalInsertStatement = await database.prepareAsync(
+      'INSERT INTO riders (name, active) VALUES (?, ?)',
+    );
+
+    const firstInsert = await insertStatement.executeAsync({ $name: 'Rider A', $active: true });
+    const secondInsert = await positionalInsertStatement.executeAsync('Rider B', false);
+    await positionalInsertStatement.executeAsync(['Rider C', null]);
+
+    expect(firstInsert.lastInsertRowId).toBe(1);
+    expect(firstInsert.changes).toBe(1);
+    expect(secondInsert.lastInsertRowId).toBe(2);
+    expect(sqliteAdapter.countUnfinalizedStatements(DATABASE_NAME)).toBe(2);
+    await insertStatement.finalizeAsync();
+    await positionalInsertStatement.finalizeAsync();
+    expect(sqliteAdapter.countUnfinalizedStatements(DATABASE_NAME)).toBe(0);
+
+    const selectStatement = await database.prepareAsync(
+      'SELECT name, active FROM riders WHERE id > ? ORDER BY id',
+    );
+    const selectResult = await selectStatement.executeAsync<{ name: string; active: number }>(1);
+    expect(await selectResult.getAllAsync()).toEqual([
+      { name: 'Rider B', active: 0 },
+      { name: 'Rider C', active: null },
+    ]);
+    expect(await selectResult.getFirstAsync()).toEqual({ name: 'Rider B', active: 0 });
+    expect(await (await selectStatement.executeAsync(99)).getFirstAsync()).toBeNull();
+    await selectStatement.finalizeAsync();
+  });
+
+  it('rejects any use of a finalized statement, and finalizes statements on close', async () => {
+    const database = await openWithRidersTable();
+    const insertStatement = await database.prepareAsync('INSERT INTO riders (name) VALUES (?)');
+    const selectStatement = await database.prepareAsync('SELECT name FROM riders');
+    const selectResult = await selectStatement.executeAsync();
+
+    await insertStatement.finalizeAsync();
+    await expect(insertStatement.executeAsync('Rider A')).rejects.toThrow(
+      'Access to closed resource',
+    );
+    await expect(insertStatement.finalizeAsync()).rejects.toThrow('Access to closed resource');
+
+    await database.closeAsync();
+    expect(sqliteAdapter.countUnfinalizedStatements(DATABASE_NAME)).toBe(0);
+    await expect(selectStatement.executeAsync()).rejects.toThrow('Access to closed resource');
+    await expect(selectResult.getAllAsync()).rejects.toThrow('Access to closed resource');
+  });
+
+  it('runs prepared statements inside the surrounding transaction', async () => {
+    const database = await openWithRidersTable();
+    const insertStatement = await database.prepareAsync('INSERT INTO riders (name) VALUES (?)');
+
+    await database.withTransactionAsync(async () => {
+      await insertStatement.executeAsync('Committed');
+    });
+    await expect(
+      database.withTransactionAsync(async () => {
+        await insertStatement.executeAsync('Rolled back');
+        throw new Error('abort');
+      }),
+    ).rejects.toThrow('abort');
+    await insertStatement.finalizeAsync();
+
+    expect(await database.getAllAsync('SELECT name FROM riders')).toEqual([{ name: 'Committed' }]);
+  });
+
+  it('requires the key before preparing a statement on an encrypted file', async () => {
+    const database = await SQLite.openDatabaseAsync(DATABASE_NAME);
+    await database.execAsync(`PRAGMA key = ${SAMPLE_KEY_EXPRESSION}`);
+    await database.execAsync('CREATE TABLE meta (k TEXT);');
+    await database.closeAsync();
+
+    const unkeyedDatabase = await SQLite.openDatabaseAsync(DATABASE_NAME);
+    await expect(unkeyedDatabase.prepareAsync('SELECT * FROM meta')).rejects.toThrow(
+      'file is not a database',
+    );
+  });
+
   it('keeps data across close and reopen, and deletes only closed databases', async () => {
     const database = await openWithRidersTable();
     await database.runAsync('INSERT INTO riders (name) VALUES (?)', 'Persisted');
@@ -134,5 +216,6 @@ describe('sqliteBetterSqlite3Adapter', () => {
   it('starts every test from an empty directory with no open connections', async () => {
     expect(sqliteAdapter.databaseFileExists(DATABASE_NAME)).toBe(false);
     expect(sqliteAdapter.countOpenConnections(DATABASE_NAME)).toBe(0);
+    expect(sqliteAdapter.countUnfinalizedStatements(DATABASE_NAME)).toBe(0);
   });
 });

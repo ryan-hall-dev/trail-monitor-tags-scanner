@@ -1,0 +1,50 @@
+import { buildTestQrSheetPdf, listTestQrSheetEntries } from '../../scripts/generate-test-qr-sheet';
+import { DEMO_INVALID_QR_TEXT, DEMO_TAG_FIXTURES } from '../../src/api/fake/fixtures';
+
+describe('test QR sheet', () => {
+  it('lists every fixture plus an unregistered tag and an invalid payload', () => {
+    const sheetEntries = listTestQrSheetEntries();
+
+    expect(sheetEntries).toHaveLength(DEMO_TAG_FIXTURES.length + 2);
+    expect(sheetEntries.map((entry) => entry.qrText)).toContain(DEMO_INVALID_QR_TEXT);
+    expect(sheetEntries.map((entry) => entry.expectedResultLabel)).toEqual(
+      expect.arrayContaining([
+        'VALID',
+        'EXPIRED',
+        'REVOKED',
+        'INVALID QR',
+        'UNABLE TO VERIFY (unknown tag)',
+      ]),
+    );
+  });
+
+  it('never prints the other club rider name', () => {
+    const otherClubRiderName = DEMO_TAG_FIXTURES.find((fixture) => !fixture.isInDemoClub)?.wireRider
+      .rider_name;
+
+    expect(otherClubRiderName).toBeDefined();
+    expect(buildTestQrSheetPdf(listTestQrSheetEntries())).not.toContain(otherClubRiderName);
+  });
+
+  it('builds a well-formed single-page PDF with correct cross-reference offsets', () => {
+    const pdfDocument = buildTestQrSheetPdf(listTestQrSheetEntries());
+
+    expect(pdfDocument.startsWith('%PDF-1.4\n')).toBe(true);
+    expect(pdfDocument.trimEnd().endsWith('%%EOF')).toBe(true);
+    const crossReferenceOffset = Number(/startxref\n(\d+)\n/.exec(pdfDocument)?.[1]);
+    expect(pdfDocument.slice(crossReferenceOffset, crossReferenceOffset + 4)).toBe('xref');
+    const objectOffsets = [...pdfDocument.matchAll(/^(\d{10}) 00000 n $/gm)].map((match) =>
+      Number(match[1]),
+    );
+    expect(objectOffsets).toHaveLength(6);
+    objectOffsets.forEach((objectOffset, objectIndex) => {
+      expect(pdfDocument.slice(objectOffset).startsWith(`${objectIndex + 1} 0 obj`)).toBe(true);
+    });
+  });
+
+  it('refuses more entries than fit on one page', () => {
+    const tooManyEntries = Array.from({ length: 13 }, () => listTestQrSheetEntries()[0]);
+
+    expect(() => buildTestQrSheetPdf(tooManyEntries)).toThrow(/fits 9 entries/);
+  });
+});

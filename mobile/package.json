@@ -59,7 +59,10 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "test": "jest",
-    "check": "npm run typecheck && npm run lint && npm test"
+    "check": "npm run typecheck && npm run lint && npm test",
+    "check:no-demo": "bash scripts/check-no-demo-in-prod.sh",
+    "generate:test-qr": "tsx scripts/generate-test-qr-sheet.ts",
+    "fixtures:hashes": "tsx scripts/compute-fixture-qr-hashes.ts"
   },
   "private": true,
   "engines": {

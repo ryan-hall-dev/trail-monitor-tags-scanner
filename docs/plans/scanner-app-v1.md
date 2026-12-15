@@ -166,7 +166,7 @@ Every task is done only when `npm run check` passes and its listed tests pass. T
   - **agent:** general. **files:** `CLAUDE.md`.
 
 ### Phase 2: Data layer (parallel)
-- [ ] 2.1 API layer in `mobile/src/api/`.
+- [x] 2.1 API layer in `mobile/src/api/`.
   - Files:
     - `schemas.ts` (zod) and `errors.ts` (the mapping table).
     - The `ApiClient` interface.
@@ -180,11 +180,11 @@ Every task is done only when `npm run check` passes and its listed tests pass. T
     - Every error-mapping row, including activation never wiping and the 403 re-check.
     - Fixtures validated against the schemas.
   - **agent:** implementer. **files:** `mobile/src/api/**`, `mobile/scripts/**`, `mobile/__tests__/api/**`.
-- [ ] 2.2 Storage in `mobile/src/storage/`.
+- [x] 2.2 Storage in `mobile/src/storage/`.
   - **Files:**
     - `secureCredentials.ts`.
     - `database.ts`: open, hex key, injectable cipher check, close-then-delete `deleteDatabaseAndKey()`.
-    - `rosterRepository.ts`: atomic replace in one transaction, `findByHash`, meta (`valid_until`, `synced_at`), clear.
+    - `rosterRepository.ts`: atomic replace in one transaction (serial queue + `withTransactionAsync` on the keyed connection; not an exclusive transaction, which opens an unkeyed second connection), `findByHash`, meta (`valid_until`, `synced_at`), clear.
     - `historyRepository.ts`:
       - Insert a snapshot.
       - List today's rows, `getById`, `findLatestTodayByQrId`.
@@ -376,3 +376,17 @@ Every task is done only when `npm run check` passes and its listed tests pass. T
   - 1.1b: `npm run check` green (57 tests). Coordinator decision: a URL scheme per variant (`trailmonitortags`, `-dev`, `-demo`) to avoid deep-link collisions in the Simulator. Notes for later tasks: RNTL 14 render/act are async; never replace `process.env` with a new object in tests; the SQLite adapter and kv-store mocks live in `mobile/test-support/`.
   - 1.2/1.3: DESIGN.md (all colour pairs pass AA; light status shades darkened slightly vs the mockups; dark status colours are agent picks) and the project CLAUDE.md.
   - Deviation: commits are made per phase as checkpoints instead of one final commit, because of the build's size.
+- 2026-12-15: Phase 2 done. `npm run check`: 273 tests. The sentinel script passes (production export clean, demo probe positive).
+  - Reviewer: no blockers. All should-fix items are fixed:
+    - The lookup-403 re-check has its own 3 s, status-only budget, so a worst-case scan takes about 5 s and never downloads the roster.
+    - Requests use `redirect: 'error'`.
+    - The DB never opens lazily. Callers must call `openEncryptedDatabase()`. After a wipe, operations throw `DatabaseWipedError`, and anything queued behind the wipe fails.
+    - A corrupt DB key is replaced, along with its DB.
+    - The roster insert uses a prepared statement.
+    - A CHECK constraint keeps personal data out of unable_to_verify/invalid_qr history rows.
+    - Jest runs with TZ pinned to Europe/London, plus DST tests.
+  - Phase 3 must:
+    - Run the reinstall check, then open the DB at startup if credentials exist, and open it after activation.
+    - Never nest DB calls.
+    - When `loadDeviceCredentials()` is null but `hasDatabaseKey()` is true, run `deleteDatabaseAndKey()`.
+    - Take the activated club name from the roster, because the activate response has none.

@@ -1,3 +1,8 @@
+// Pin the time zone so local-day and DST tests are deterministic on every machine. Set at config
+// load, before Jest spawns its workers, so every worker inherits it (Node also applies a runtime
+// TZ change in this process for --runInBand). Europe/London has a clock change on 2026-03-29.
+process.env.TZ = 'Europe/London';
+
 /** @type {import('jest').Config} */
 module.exports = {
   preset: 'jest-expo',

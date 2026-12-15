@@ -23,6 +23,12 @@ export interface SqliteRunResult {
   changes: number;
 }
 
+/** Subset of expo-sqlite's SQLiteExecuteAsyncResult (no async iteration or resetAsync). */
+export interface SqliteExecuteResult<Row> extends SqliteRunResult {
+  getFirstAsync(): Promise<Row | null>;
+  getAllAsync(): Promise<Row[]>;
+}
+
 const IN_MEMORY_DATABASE_NAME = ':memory:';
 const DEFAULT_SIMULATED_CIPHER_VERSION = '4.6.1 community';
 const SIDECAR_FILE_SUFFIXES = ['', '-journal', '-wal', '-shm'];
@@ -31,6 +37,8 @@ const ENCRYPTION_KEY_PRAGMA_PATTERN = /^\s*PRAGMA\s+key\s*=\s*([^;]+?)\s*;?\s*$/
 const ANY_ENCRYPTION_KEY_PRAGMA_PATTERN = /PRAGMA\s+key\b/i;
 const CIPHER_VERSION_PRAGMA_PATTERN = /^\s*PRAGMA\s+cipher_version\s*;?\s*$/i;
 const NAMED_PARAMETER_PREFIX_PATTERN = /^[$:@]/;
+// The message expo-sqlite's native AccessClosedResourceException uses.
+const ACCESS_CLOSED_RESOURCE_MESSAGE = 'Access to closed resource';
 
 let temporaryDatabaseDirectory: string | undefined;
 let simulatedCipherVersion: string | null = DEFAULT_SIMULATED_CIPHER_VERSION;
@@ -89,7 +97,65 @@ function toExpoSqliteRow(betterSqlite3Row: unknown): SqliteRow {
   return row;
 }
 
+// Mirrors expo-sqlite's SQLiteStatement: runs on its database's connection (so it takes part in any
+// open transaction), and every use after finalizeAsync() (or after the database closed) throws.
+class BetterSqlite3AdapterStatement {
+  private isFinalized = false;
+
+  constructor(
+    private readonly preparedStatement: BetterSqlite3.Statement,
+    private readonly readLastInsertRowIdAndChanges: () => SqliteRunResult,
+    private readonly onFinalized: (statement: BetterSqlite3AdapterStatement) => void,
+  ) {}
+
+  async executeAsync<Row = SqliteRow>(
+    ...params: SqliteVariadicBindParams
+  ): Promise<SqliteExecuteResult<Row>> {
+    this.ensureNotFinalized();
+    const bindParams = normalizeBindParams(params);
+    let rows: Row[] = [];
+    let runResult: SqliteRunResult;
+    if (this.preparedStatement.reader) {
+      rows = this.preparedStatement.all(...bindParams).map(toExpoSqliteRow) as Row[];
+      runResult = this.readLastInsertRowIdAndChanges();
+    } else {
+      const betterSqlite3RunResult = this.preparedStatement.run(...bindParams);
+      runResult = {
+        lastInsertRowId: Number(betterSqlite3RunResult.lastInsertRowid),
+        changes: betterSqlite3RunResult.changes,
+      };
+    }
+    return {
+      ...runResult,
+      getFirstAsync: async () => {
+        this.ensureNotFinalized();
+        return rows[0] ?? null;
+      },
+      getAllAsync: async () => {
+        this.ensureNotFinalized();
+        return rows;
+      },
+    };
+  }
+
+  async finalizeAsync(): Promise<void> {
+    this.ensureNotFinalized();
+    this.markFinalized();
+  }
+
+  /** Called by the database on close, like expo-sqlite finalizing orphaned statements. */
+  markFinalized(): void {
+    this.isFinalized = true;
+    this.onFinalized(this);
+  }
+
+  private ensureNotFinalized(): void {
+    if (this.isFinalized) throw new Error(ACCESS_CLOSED_RESOURCE_MESSAGE);
+  }
+}
+
 class BetterSqlite3AdapterDatabase {
+  readonly unfinalizedStatements = new Set<BetterSqlite3AdapterStatement>();
   private readonly connection: BetterSqlite3.Database;
   private hasRunNonKeyStatement = false;
   private encryptionKeyExpression: string | undefined;
@@ -118,6 +184,23 @@ class BetterSqlite3AdapterDatabase {
     this.verifyEncryptionKeyBeforeFirstStatement();
     const runResult = this.connection.prepare(source).run(...normalizeBindParams(params));
     return { lastInsertRowId: Number(runResult.lastInsertRowid), changes: runResult.changes };
+  }
+
+  async prepareAsync(source: string): Promise<BetterSqlite3AdapterStatement> {
+    if (
+      ANY_ENCRYPTION_KEY_PRAGMA_PATTERN.test(source) ||
+      CIPHER_VERSION_PRAGMA_PATTERN.test(source)
+    ) {
+      throw new Error('sqliteAdapter: cipher pragmas are not supported in prepared statements.');
+    }
+    this.verifyEncryptionKeyBeforeFirstStatement();
+    const statement = new BetterSqlite3AdapterStatement(
+      this.connection.prepare(source),
+      () => this.readLastInsertRowIdAndChanges(),
+      (finalizedStatement) => this.unfinalizedStatements.delete(finalizedStatement),
+    );
+    this.unfinalizedStatements.add(statement);
+    return statement;
   }
 
   async getFirstAsync<Row = SqliteRow>(
@@ -164,8 +247,16 @@ class BetterSqlite3AdapterDatabase {
   }
 
   async closeAsync(): Promise<void> {
+    for (const statement of [...this.unfinalizedStatements]) statement.markFinalized();
     this.connection.close();
     openConnectionsByDatabaseName.get(this.databaseName)?.delete(this);
+  }
+
+  private readLastInsertRowIdAndChanges(): SqliteRunResult {
+    const row = this.connection
+      .prepare('SELECT last_insert_rowid() AS lastInsertRowId, changes() AS changes')
+      .get() as SqliteRunResult;
+    return { lastInsertRowId: Number(row.lastInsertRowId), changes: row.changes };
   }
 
   private async runInTransaction(beginStatement: string, task: () => Promise<void>): Promise<void> {
@@ -269,6 +360,14 @@ export const sqliteAdapter = {
   },
   countOpenConnections(databaseName: string): number {
     return openConnectionsByDatabaseName.get(databaseName)?.size ?? 0;
+  },
+  /** Prepared statements not yet finalized, across this database's open connections. */
+  countUnfinalizedStatements(databaseName: string): number {
+    let unfinalizedStatementCount = 0;
+    for (const connection of openConnectionsByDatabaseName.get(databaseName) ?? []) {
+      unfinalizedStatementCount += connection.unfinalizedStatements.size;
+    }
+    return unfinalizedStatementCount;
   },
   /** Every `PRAGMA key` value sent for this database name, in order (e.g. `"x'ab12…'"`). */
   getAppliedEncryptionKeyExpressions(databaseName: string): readonly string[] {
