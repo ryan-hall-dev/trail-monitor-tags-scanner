@@ -1,0 +1,466 @@
+// The Scan tab (DESIGN.md "Scan screen (Q17 revised, exactly 7 elements)", mockups/scanner.png):
+// 1 club name, 2 online/offline, 3 last sync time and 4 the manual sync button (the header's
+// ConnectivityPill), 5 the scan frame, 6 the torch, 7 today's count. No manual entry and no
+// pending-upload UI (both removed for V1). A result shows full-screen over the scanner.
+//
+// The camera only runs while the tab is focused. Camera states: permission undetermined (request),
+// denied (Open Settings), no camera (Simulator: empty state, the rest of the screen still renders).
+import { CameraView, useCameraPermissions } from 'expo-camera';
+import { useKeepAwake } from 'expo-keep-awake';
+import { useEffect, useState, type ReactNode } from 'react';
+import { ActivityIndicator, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+
+import { useRosterSync } from '../../app-shell/AppShellProvider';
+import { Button } from '../../components/Button';
+import { Card } from '../../components/Card';
+import { ConnectivityPill } from '../../components/ConnectivityPill';
+import { Icon } from '../../components/Icon';
+import { ScreenHeader } from '../../components/ScreenHeader';
+import { prepareScanFeedbackSounds } from '../../feedback/scanFeedback';
+import { logger } from '../../logging/logger';
+import {
+  selectClubName,
+  selectIsOnline,
+  selectRosterSyncStatus,
+  useSessionStore,
+} from '../../session/sessionStore';
+import { useAppSettings } from '../../settings/settingsStore';
+import { useTheme } from '../../theme/ThemeProvider';
+import { PRESSED_OPACITY, RADIUS, SPACING, TOUCH_TARGET, TYPOGRAPHY } from '../../theme/tokens';
+import { ScanResultPanel } from '../scan-result/ScanResultPanel';
+import { checkIsCameraAvailable } from './cameraAvailability';
+import { useScanFlow } from './useScanFlow';
+import { useTodayScanCount } from './useTodayScanCount';
+
+export const SCANNER_KEEP_AWAKE_TAG = 'trail-monitor-tags-scanner';
+export const SCAN_FRAME_TEST_ID = 'scan-frame';
+export const TODAY_SCAN_COUNT_TEST_ID = 'today-scan-count';
+export const SCAN_RESULT_OVERLAY_TEST_ID = 'scan-result-overlay';
+export const SCANNER_CONTENT_TEST_ID = 'scanner-content';
+export const SCANNER_SCREEN_TITLE = 'Scan';
+export const VERIFICATION_FAILED_MESSAGE = 'Unable to verify this tag. Try scanning it again.';
+
+const TORCH_BUTTON_SIZE = 56;
+const TORCH_ICON_SIZE = 28;
+const SCAN_FRAME_CORNER_LENGTH = 36;
+const SCAN_FRAME_CORNER_THICKNESS = 4;
+const SCAN_FRAME_SIZE_PERCENT = '65%';
+
+export interface ScannerScreenProps {
+  /** False while another tab is showing: the camera (and torch, keep-awake) stop. */
+  isScreenFocused: boolean;
+}
+
+// Mounted only while the screen should stay on, so the hook's cleanup releases it.
+function KeepScreenAwake() {
+  useKeepAwake(SCANNER_KEEP_AWAKE_TAG);
+  return null;
+}
+
+function describeTodayScanCount(todayScanCount: number | undefined): string {
+  if (todayScanCount === undefined) return 'Scans today';
+  return todayScanCount === 1 ? 'scan today' : 'scans today';
+}
+
+function ScanFrame() {
+  const { colors } = useTheme();
+  const cornerStyle = { borderColor: colors.scannerFrame };
+  return (
+    <View
+      testID={SCAN_FRAME_TEST_ID}
+      pointerEvents="none"
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      style={styles.scanFrameContainer}
+    >
+      <View style={styles.scanFrame}>
+        <View style={[styles.scanFrameCorner, styles.topLeftCorner, cornerStyle]} />
+        <View style={[styles.scanFrameCorner, styles.topRightCorner, cornerStyle]} />
+        <View style={[styles.scanFrameCorner, styles.bottomLeftCorner, cornerStyle]} />
+        <View style={[styles.scanFrameCorner, styles.bottomRightCorner, cornerStyle]} />
+      </View>
+    </View>
+  );
+}
+
+function CameraMessage({
+  title,
+  description,
+  action,
+}: {
+  title: string;
+  description: string;
+  action?: ReactNode;
+}) {
+  const { colors } = useTheme();
+  return (
+    <View style={styles.cameraMessage}>
+      <Icon name="camera-outline" size={40} color={colors.textSecondary} />
+      <Text style={[styles.cameraMessageTitle, { color: colors.textPrimary }]}>{title}</Text>
+      <Text style={[styles.cameraMessageDescription, { color: colors.textSecondary }]}>
+        {description}
+      </Text>
+      {action}
+    </View>
+  );
+}
+
+function openDeviceSettings() {
+  Linking.openSettings().catch((openSettingsError: unknown) => {
+    logger.warn('scanner.open_settings_failed', { error: openSettingsError });
+  });
+}
+
+export function ScannerScreen({ isScreenFocused }: ScannerScreenProps) {
+  const { colors } = useTheme();
+  const clubName = useSessionStore(selectClubName);
+  const isOnline = useSessionStore(selectIsOnline);
+  const rosterSyncStatus = useSessionStore(selectRosterSyncStatus);
+  const keepAwakeEnabled = useAppSettings((settings) => settings.keepAwakeEnabled);
+  const soundEnabled = useAppSettings((settings) => settings.soundEnabled);
+  const rosterSync = useRosterSync();
+  const [cameraPermission, requestCameraPermission] = useCameraPermissions();
+  const [isCameraAvailable, setIsCameraAvailable] = useState<boolean | undefined>(undefined);
+  const [isTorchOn, setIsTorchOn] = useState(false);
+  const { todayScanCount, refreshTodayScanCount } = useTodayScanCount();
+  const { scanFlowPhase, isVerificationFailureShown, handleScannedPayload, resumeScanning } =
+    useScanFlow({ onScanStored: refreshTodayScanCount });
+
+  useEffect(() => {
+    let isCurrent = true;
+    void checkIsCameraAvailable().then((isAvailable) => {
+      if (isCurrent) setIsCameraAvailable(isAvailable);
+    });
+    return () => {
+      isCurrent = false;
+    };
+  }, []);
+
+  // Preloads the result sounds so the first result plays without a delay (the panel plays them).
+  useEffect(() => {
+    if (soundEnabled) void prepareScanFeedbackSounds();
+  }, [soundEnabled]);
+
+  const syncRosterNow = () => {
+    void rosterSync.syncNow('manual');
+  };
+
+  const isCameraLive =
+    isScreenFocused && isCameraAvailable === true && cameraPermission?.granted === true;
+  const isAcceptingScans = scanFlowPhase.kind === 'ready';
+  const isShowingResult = scanFlowPhase.kind === 'showing_result';
+
+  // The torch goes out with the camera (tab change, permission loss); it never comes back on alone.
+  // Adjusted during render (React's "storing information from previous renders" pattern).
+  const [wasCameraLive, setWasCameraLive] = useState(isCameraLive);
+  if (wasCameraLive !== isCameraLive) {
+    setWasCameraLive(isCameraLive);
+    if (!isCameraLive) setIsTorchOn(false);
+  }
+
+  const renderCameraArea = () => {
+    if (isCameraAvailable === false) {
+      return (
+        <CameraMessage
+          title="No camera available"
+          description="This device has no camera, so tags can't be scanned here."
+        />
+      );
+    }
+    if (isCameraAvailable === undefined || cameraPermission === null) {
+      return <ActivityIndicator style={styles.cameraLoading} color={colors.accent} />;
+    }
+    if (!cameraPermission.granted) {
+      return cameraPermission.canAskAgain ? (
+        <CameraMessage
+          title="Camera access needed"
+          description="Trail Monitor Tags uses the camera to scan rider tags."
+          action={
+            <Button
+              label="Allow camera"
+              leadingIconName="camera-outline"
+              onPress={() => {
+                requestCameraPermission().catch((permissionError: unknown) => {
+                  logger.warn('scanner.camera_permission_request_failed', {
+                    error: permissionError,
+                  });
+                });
+              }}
+            />
+          }
+        />
+      ) : (
+        <CameraMessage
+          title="Camera access is off"
+          description="Turn on camera access for Trail Monitor Tags in Settings to scan rider tags."
+          action={<Button label="Open Settings" onPress={openDeviceSettings} />}
+        />
+      );
+    }
+    if (!isCameraLive) return null;
+    return (
+      <>
+        <CameraView
+          style={StyleSheet.absoluteFill}
+          facing="back"
+          barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
+          onBarcodeScanned={
+            isAcceptingScans ? (scanned) => handleScannedPayload(scanned.data) : undefined
+          }
+          enableTorch={isTorchOn}
+          onMountError={(mountError) => {
+            logger.warn('scanner.camera_mount_failed', { error: mountError });
+            setIsCameraAvailable(false);
+          }}
+        />
+        <ScanFrame />
+      </>
+    );
+  };
+
+  const scanStatusMessage =
+    scanFlowPhase.kind === 'verifying' ? (
+      <View
+        style={[styles.scanStatus, { backgroundColor: colors.overlayScrim }]}
+        accessibilityLiveRegion="polite"
+      >
+        <ActivityIndicator color={colors.onHeader} />
+        <Text style={[styles.scanStatusText, { color: colors.onHeader }]}>Checking tag…</Text>
+      </View>
+    ) : isVerificationFailureShown ? (
+      <View
+        style={[styles.scanStatus, { backgroundColor: colors.overlayScrim }]}
+        accessibilityRole="alert"
+      >
+        <Icon name="alert-circle-outline" size={20} color={colors.onHeader} />
+        <Text style={[styles.scanStatusText, { color: colors.onHeader }]}>
+          {VERIFICATION_FAILED_MESSAGE}
+        </Text>
+      </View>
+    ) : null;
+
+  return (
+    <View style={[styles.screen, { backgroundColor: colors.background }]}>
+      {/* While a result shows, VoiceOver must not reach the scanner behind the overlay. */}
+      <View
+        testID={SCANNER_CONTENT_TEST_ID}
+        style={styles.screen}
+        accessibilityElementsHidden={isShowingResult}
+        importantForAccessibility={isShowingResult ? 'no-hide-descendants' : 'auto'}
+      >
+        <ScreenHeader
+          clubName={clubName}
+          accessory={
+            <ConnectivityPill
+              isOnline={isOnline}
+              lastSyncedAt={rosterSyncStatus.lastSyncedAt}
+              onSyncPress={syncRosterNow}
+              isSyncing={rosterSyncStatus.state === 'syncing'}
+            />
+          }
+        />
+        {/* Screen title for VoiceOver only: the approved layout has no visible title. */}
+        <Text accessibilityRole="header" style={styles.screenReaderOnlyTitle}>
+          {SCANNER_SCREEN_TITLE}
+        </Text>
+        <View
+          style={[
+            styles.cameraArea,
+            { backgroundColor: isCameraLive ? colors.overlayScrim : colors.surface },
+            { borderColor: isCameraLive ? colors.scannerFrame : colors.border },
+          ]}
+        >
+          {renderCameraArea()}
+          {scanStatusMessage}
+          {isCameraLive && (
+            <Pressable
+              onPress={() => setIsTorchOn((wasTorchOn) => !wasTorchOn)}
+              accessibilityRole="switch"
+              accessibilityLabel="Torch"
+              accessibilityState={{ checked: isTorchOn }}
+              style={({ pressed }) => [
+                styles.torchButton,
+                { backgroundColor: colors.headerBackground, borderColor: colors.scannerFrame },
+                pressed && styles.pressed,
+              ]}
+            >
+              <Icon
+                name={isTorchOn ? 'flashlight' : 'flashlight-outline'}
+                size={TORCH_ICON_SIZE}
+                color={colors.onHeader}
+              />
+            </Pressable>
+          )}
+        </View>
+        <Card style={styles.todayCountCard}>
+          <View
+            testID={TODAY_SCAN_COUNT_TEST_ID}
+            accessible
+            accessibilityRole="text"
+            accessibilityLabel={
+              todayScanCount === undefined
+                ? 'Scans today'
+                : `${todayScanCount} ${describeTodayScanCount(todayScanCount)}`
+            }
+            style={styles.todayCountRow}
+          >
+            {todayScanCount !== undefined && (
+              <Text style={[styles.todayCountValue, { color: colors.textPrimary }]}>
+                {todayScanCount}
+              </Text>
+            )}
+            <Text style={[styles.todayCountLabel, { color: colors.textPrimary }]}>
+              {describeTodayScanCount(todayScanCount)}
+            </Text>
+          </View>
+        </Card>
+      </View>
+      {isShowingResult && (
+        <View
+          testID={SCAN_RESULT_OVERLAY_TEST_ID}
+          accessibilityViewIsModal
+          style={[StyleSheet.absoluteFill, { backgroundColor: colors.background }]}
+        >
+          <ScanResultPanel
+            scanResult={scanFlowPhase.verifiedScan.scanResult}
+            historyId={scanFlowPhase.verifiedScan.historyId}
+            onScanNext={resumeScanning}
+            onSyncNow={syncRosterNow}
+          />
+        </View>
+      )}
+      {keepAwakeEnabled && isScreenFocused && <KeepScreenAwake />}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: {
+    flex: 1,
+  },
+  screenReaderOnlyTitle: {
+    position: 'absolute',
+    width: 1,
+    height: 1,
+    overflow: 'hidden',
+    color: 'transparent',
+  },
+  cameraArea: {
+    flex: 1,
+    margin: SPACING.md,
+    marginBottom: SPACING.sm,
+    borderWidth: 2,
+    borderRadius: RADIUS.card,
+    overflow: 'hidden',
+    justifyContent: 'center',
+  },
+  cameraLoading: {
+    alignSelf: 'center',
+  },
+  cameraMessage: {
+    alignItems: 'center',
+    gap: SPACING.sm,
+    padding: SPACING.lg,
+  },
+  cameraMessageTitle: {
+    ...TYPOGRAPHY.section,
+    textAlign: 'center',
+  },
+  cameraMessageDescription: {
+    ...TYPOGRAPHY.body,
+    textAlign: 'center',
+    marginBottom: SPACING.sm,
+  },
+  scanFrameContainer: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  scanFrame: {
+    width: SCAN_FRAME_SIZE_PERCENT,
+    aspectRatio: 1,
+  },
+  scanFrameCorner: {
+    position: 'absolute',
+    width: SCAN_FRAME_CORNER_LENGTH,
+    height: SCAN_FRAME_CORNER_LENGTH,
+  },
+  topLeftCorner: {
+    top: 0,
+    left: 0,
+    borderTopWidth: SCAN_FRAME_CORNER_THICKNESS,
+    borderLeftWidth: SCAN_FRAME_CORNER_THICKNESS,
+    borderTopLeftRadius: RADIUS.button,
+  },
+  topRightCorner: {
+    top: 0,
+    right: 0,
+    borderTopWidth: SCAN_FRAME_CORNER_THICKNESS,
+    borderRightWidth: SCAN_FRAME_CORNER_THICKNESS,
+    borderTopRightRadius: RADIUS.button,
+  },
+  bottomLeftCorner: {
+    bottom: 0,
+    left: 0,
+    borderBottomWidth: SCAN_FRAME_CORNER_THICKNESS,
+    borderLeftWidth: SCAN_FRAME_CORNER_THICKNESS,
+    borderBottomLeftRadius: RADIUS.button,
+  },
+  bottomRightCorner: {
+    bottom: 0,
+    right: 0,
+    borderBottomWidth: SCAN_FRAME_CORNER_THICKNESS,
+    borderRightWidth: SCAN_FRAME_CORNER_THICKNESS,
+    borderBottomRightRadius: RADIUS.button,
+  },
+  scanStatus: {
+    position: 'absolute',
+    top: SPACING.md,
+    left: SPACING.md,
+    right: SPACING.md,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SPACING.sm,
+    padding: SPACING.md,
+    borderRadius: RADIUS.button,
+  },
+  scanStatusText: {
+    ...TYPOGRAPHY.bodyStrong,
+    flexShrink: 1,
+  },
+  torchButton: {
+    position: 'absolute',
+    right: SPACING.md,
+    bottom: SPACING.md,
+    width: TORCH_BUTTON_SIZE,
+    height: TORCH_BUTTON_SIZE,
+    minWidth: TOUCH_TARGET.minimum,
+    minHeight: TOUCH_TARGET.minimum,
+    borderRadius: RADIUS.iconDisc,
+    borderWidth: 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  pressed: {
+    opacity: PRESSED_OPACITY,
+  },
+  todayCountCard: {
+    marginHorizontal: SPACING.screenHorizontal,
+    marginBottom: SPACING.md,
+  },
+  todayCountRow: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    gap: SPACING.sm,
+  },
+  todayCountValue: {
+    ...TYPOGRAPHY.stat,
+  },
+  todayCountLabel: {
+    ...TYPOGRAPHY.body,
+  },
+});

@@ -260,17 +260,17 @@ Every task is done only when `npm run check` passes and its listed tests pass. T
   - **files:** `mobile/app/_layout.tsx`, `mobile/app/(tabs)/**`, `mobile/__tests__/app/**`.
 
 ### Phase 4b: Screens (parallel; DESIGN.md tokens + 4a components; tests in `mobile/__tests__/features/<name>/**`)
-- [ ] 4b.1 Onboarding.
+- [x] 4b.1 Onboarding.
   - `activate.tsx`: paste, uppercase, rejected/expired errors that never wipe.
   - `activated.tsx`: club confirmation and the first authentication.
   - `roster-ready.tsx`: first sync and camera permission.
   - **files:** `mobile/app/(onboarding)/**`, `mobile/src/features/onboarding/**`.
-- [ ] 4b.2a Scanner.
+- [x] 4b.2a Scanner.
   - `app/(tabs)/index.tsx` + `src/features/scanner/**`.
   - The 7 elements, torch, the denied and no-camera states, and keep-awake when enabled.
   - `app/+native-intent.tsx`: the demo-gated `debug/scan` deep link, respecting the gate.
   - **files:** the paths above.
-- [ ] 4b.2b Results + ICE.
+- [x] 4b.2b Results + ICE.
   - `src/features/scan-result/**`:
     - Five panels.
     - The Valid 3 s countdown, which pauses while ICE is open.
@@ -279,11 +279,11 @@ Every task is done only when `npm run check` passes and its listed tests pass. T
     - Feedback calls.
   - `app/emergency/[historyId].tsx`: one contact with `tel:` calling, and no auto-dismiss.
   - **files:** the paths above.
-- [ ] 4b.3 History.
+- [x] 4b.3 History.
   - `app/(tabs)/history.tsx` + `src/features/history/**`.
   - Stats header, today's list (newest first), and tap → `requestReauthentication()` → `/emergency/[historyId]`.
   - **files:** the paths above.
-- [ ] 4b.4 Settings + lock + revoked + passcode-required.
+- [x] 4b.4 Settings + lock + revoked + passcode-required.
   - `app/(tabs)/settings.tsx` + `src/features/settings/**`.
   - Settings groups:
     - Registration.
@@ -416,3 +416,15 @@ Every task is done only when `npm run check` passes and its listed tests pass. T
   - Route safety: every route file under `app/` must be listed in `src/app-shell/rootRouteScreens.ts` (a test enforces it). 4b.2b adds `'emergency/[historyId]'` to the `tabs` list; 4b.1 changes the onboarding entry if it adds an `(onboarding)/_layout.tsx`.
   - Onboarding calls `activateDevice(code, getSharedApiClient())` itself.
   - Environment note: `xcodebuild -runFirstLaunch` processes are stuck (CoreSimulator 1174.21 vs Xcode's 1215.3); `simctl` works at the moment. The installed dev build predates the per-variant URL schemes, so rebuild the dev client before deep-link tests.
+- 2026-12-16: Phase 4b done. `npm run check`: 997 tests. The sentinel script passes in both directions on the full app.
+  - Screens built: onboarding (activate → activated → roster-ready), the scanner (7 elements), the five result panels, the emergency contact screen, history, settings, lock, revoked, and passcode-required.
+  - Reviewer: no blockers. All should-fix items are fixed:
+    - **Emergency call:** `tel:` is opened directly (no `canOpenURL`). Numbers with extensions are cut at the extension marker, and an unusable number shows "Dial manually" with no Call button.
+    - **Double tap:** one Emergency tap pushes one screen, with a safety reset.
+    - **VoiceOver:** it is trapped to the result overlay.
+    - **Emergency route:** the gating test now covers it.
+    - **Deep links:** release builds reject non-root links (dev builds pass through).
+    - **Privacy rule:** one shared status helper, `scanStatusAllowsPersonalData`.
+    - **Emergency screen:** it clears when midnight resets history.
+  - Not verified here: the screens in the Simulator (Phase 5 Maestro + screenshots), real VoiceOver, the real dialer, camera, torch and Face ID.
+  - Open design nits for Phase 5 to judge: the result overlay has no club header (DESIGN.md §8); the countdown bar steps in 1 s increments rather than a 150 ms fade plus a linear bar (§10).

@@ -15,6 +15,14 @@ jest.mock(
   'expo-local-authentication',
   () => require('./test-support/localAuthenticationMock').localAuthenticationModuleMock,
 );
+jest.mock('expo-audio', () => ({
+  setAudioModeAsync: jest.fn(() => Promise.resolve()),
+  createAudioPlayer: jest.fn(() => ({
+    seekTo: jest.fn(() => Promise.resolve()),
+    play: jest.fn(),
+    release: jest.fn(),
+  })),
+}));
 jest.mock('expo-camera', () => require('./test-support/cameraMock').cameraModuleMock);
 jest.mock('expo-crypto', () => require('./test-support/cryptoMock').cryptoModuleMock);
 jest.mock(

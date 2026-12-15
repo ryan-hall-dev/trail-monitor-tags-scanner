@@ -1,25 +1,10 @@
-// Placeholder until plan task 4b.2a builds the Scan screen.
-import { StyleSheet, Text, View } from 'react-native';
+// The Scan tab. The screen lives in src/features/scanner; the route only tells it whether the tab is
+// focused, so the camera stops while History or Settings is showing.
+import { useIsFocused } from 'expo-router';
 
-import { ScreenHeader } from '../../src/components/ScreenHeader';
-import { selectClubName, useSessionStore } from '../../src/session/sessionStore';
-import { useTheme } from '../../src/theme/ThemeProvider';
-import { SPACING, TYPOGRAPHY } from '../../src/theme/tokens';
+import { ScannerScreen } from '../../src/features/scanner/ScannerScreen';
 
-export default function ScanTabPlaceholderScreen() {
-  const { colors } = useTheme();
-  const clubName = useSessionStore(selectClubName);
-  return (
-    <View style={[styles.container, { backgroundColor: colors.background }]}>
-      <ScreenHeader clubName={clubName} />
-      <Text accessibilityRole="header" style={[styles.title, { color: colors.textPrimary }]}>
-        Scan
-      </Text>
-    </View>
-  );
+export default function ScanTabScreen() {
+  const isScreenFocused = useIsFocused();
+  return <ScannerScreen isScreenFocused={isScreenFocused} />;
 }
-
-const styles = StyleSheet.create({
-  container: { flex: 1 },
-  title: { ...TYPOGRAPHY.title, padding: SPACING.screenHorizontal },
-});

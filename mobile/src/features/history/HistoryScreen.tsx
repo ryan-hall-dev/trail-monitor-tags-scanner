@@ -1,0 +1,169 @@
+// History tab (DESIGN.md "History", plan task 4b.3): today's stats and scans on this device, newest
+// first. Opening a row's emergency contact always asks for re-authentication first (plan "Lock
+// (Q9)"); a failed or cancelled prompt keeps the user here (fail closed).
+import { router } from 'expo-router';
+import { useCallback, useRef, useState } from 'react';
+import { ActivityIndicator, FlatList, StyleSheet, Text, View } from 'react-native';
+
+import { Button } from '../../components/Button';
+import { ScreenHeader } from '../../components/ScreenHeader';
+import type { HistoryEntry } from '../../domain/types';
+import { requestReauthentication } from '../../session/reauth';
+import { selectClubName, useSessionStore } from '../../session/sessionStore';
+import { useTheme } from '../../theme/ThemeProvider';
+import { SPACING, TYPOGRAPHY } from '../../theme/tokens';
+import { HistoryScanRow } from './HistoryScanRow';
+import { HistoryStatsCard } from './HistoryStatsCard';
+import { useTodayHistory, type TodayHistoryState } from './useTodayHistory';
+
+export const VIEW_EMERGENCY_CONTACT_PROMPT_REASON = 'View emergency contact';
+export const NO_SCANS_TODAY_TEXT = 'No scans yet today';
+export const HISTORY_LOAD_FAILED_TEXT = 'History could not be loaded.';
+export const REAUTHENTICATION_FAILED_TEXT =
+  'Not authenticated. Authenticate to view the emergency contact.';
+
+function HistoryListEmptyContent({
+  historyState,
+  onRetry,
+}: {
+  historyState: TodayHistoryState;
+  onRetry: () => void;
+}) {
+  const { colors } = useTheme();
+  if (historyState.kind === 'loading') {
+    return (
+      <ActivityIndicator
+        accessibilityLabel="Loading history"
+        color={colors.accent}
+        style={styles.emptyContent}
+      />
+    );
+  }
+  if (historyState.kind === 'failed') {
+    return (
+      <View style={styles.emptyContent}>
+        <Text accessibilityRole="alert" style={[styles.messageText, { color: colors.textPrimary }]}>
+          {HISTORY_LOAD_FAILED_TEXT}
+        </Text>
+        <Button label="Retry" variant="secondary" leadingIconName="refresh" onPress={onRetry} />
+      </View>
+    );
+  }
+  return (
+    <Text style={[styles.messageText, styles.emptyContent, { color: colors.textSecondary }]}>
+      {NO_SCANS_TODAY_TEXT}
+    </Text>
+  );
+}
+
+export function HistoryScreen() {
+  const { colors } = useTheme();
+  const clubName = useSessionStore(selectClubName);
+  const { historyState, retryLoad } = useTodayHistory();
+  const [isOpeningEmergencyContact, setIsOpeningEmergencyContact] = useState(false);
+  const [hasReauthenticationFailed, setHasReauthenticationFailed] = useState(false);
+  // The ref blocks a second tap synchronously; the state only drives the rows' disabled look.
+  const isOpeningEmergencyContactRef = useRef(false);
+
+  const openEmergencyContact = useCallback(async (historyId: string) => {
+    if (isOpeningEmergencyContactRef.current) return;
+    isOpeningEmergencyContactRef.current = true;
+    setIsOpeningEmergencyContact(true);
+    setHasReauthenticationFailed(false);
+    try {
+      const isAuthenticated = await requestReauthentication(VIEW_EMERGENCY_CONTACT_PROMPT_REASON);
+      if (isAuthenticated) {
+        router.push(`/emergency/${historyId}`);
+      } else {
+        setHasReauthenticationFailed(true);
+      }
+    } finally {
+      isOpeningEmergencyContactRef.current = false;
+      setIsOpeningEmergencyContact(false);
+    }
+  }, []);
+
+  const entries = historyState.kind === 'loaded' ? historyState.entries : [];
+
+  const renderHistoryRow = ({ item, index }: { item: HistoryEntry; index: number }) => (
+    <HistoryScanRow
+      entry={item}
+      isFirstRow={index === 0}
+      isLastRow={index === entries.length - 1}
+      onOpenEmergencyContact={(historyId) => void openEmergencyContact(historyId)}
+      isOpeningEmergencyContact={isOpeningEmergencyContact}
+    />
+  );
+
+  const listHeader = (
+    <View style={styles.listHeader}>
+      <View style={styles.titleRow}>
+        <Text accessibilityRole="header" style={[styles.title, { color: colors.textPrimary }]}>
+          History
+        </Text>
+        <Text style={[styles.subtitle, { color: colors.textSecondary }]}>Today, this device</Text>
+      </View>
+      {historyState.kind === 'loaded' && <HistoryStatsCard stats={historyState.stats} />}
+      {historyState.kind !== 'failed' && (
+        <Text accessibilityRole="header" style={[styles.section, { color: colors.textPrimary }]}>
+          Recent scans
+        </Text>
+      )}
+      {hasReauthenticationFailed && (
+        <Text
+          accessibilityRole="alert"
+          accessibilityLiveRegion="polite"
+          style={[styles.messageText, { color: colors.textPrimary }]}
+        >
+          {REAUTHENTICATION_FAILED_TEXT}
+        </Text>
+      )}
+    </View>
+  );
+
+  return (
+    <View style={[styles.container, { backgroundColor: colors.background }]}>
+      <ScreenHeader clubName={clubName} />
+      <FlatList
+        testID="history-list"
+        data={entries}
+        keyExtractor={(entry) => entry.id}
+        renderItem={renderHistoryRow}
+        extraData={isOpeningEmergencyContact}
+        ListHeaderComponent={listHeader}
+        ListEmptyComponent={
+          <HistoryListEmptyContent historyState={historyState} onRetry={retryLoad} />
+        }
+        contentContainerStyle={styles.listContent}
+      />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1 },
+  listContent: {
+    paddingHorizontal: SPACING.screenHorizontal,
+    paddingBottom: SPACING.lg,
+  },
+  listHeader: {
+    gap: SPACING.md,
+    paddingTop: SPACING.md,
+    paddingBottom: SPACING.sm,
+  },
+  titleRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'baseline',
+    justifyContent: 'space-between',
+    gap: SPACING.sm,
+  },
+  title: { ...TYPOGRAPHY.title },
+  subtitle: { ...TYPOGRAPHY.support },
+  section: { ...TYPOGRAPHY.section },
+  messageText: { ...TYPOGRAPHY.body },
+  emptyContent: {
+    gap: SPACING.md,
+    paddingVertical: SPACING.lg,
+  },
+});
