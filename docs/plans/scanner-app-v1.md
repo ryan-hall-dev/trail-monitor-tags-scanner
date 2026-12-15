@@ -249,11 +249,11 @@ Every task is done only when `npm run check` passes and its listed tests pass. T
   - **agent:** implementer. **files:** `mobile/src/feedback/**`, `mobile/src/settings/**`, `mobile/assets/sounds/**`, `mobile/__tests__/feedback/**`.
 
 ### Phase 4a: Theme and shell (in order)
-- [ ] 4a.1 Theme + components.
+- [x] 4a.1 Theme + components.
   - Theme in `mobile/src/theme/`: light/dark tokens from DESIGN.md, following the system or the Settings override.
   - Components in `mobile/src/components/`, each with a test: Button, Card, ScreenHeader, StatusBadge (colour + icon + label), ConnectivityPill, InfoRow, PrivacyCover.
   - **files:** `mobile/src/theme/**`, `mobile/src/components/**`, `mobile/__tests__/components/**`.
-- [ ] 4a.2 Root gate + tabs.
+- [x] 4a.2 Root gate + tabs.
   - `app/_layout.tsx`: `Stack.Protected` via `resolveRootRoute`, the privacy cover, the midnight reset and the sync lifecycle.
   - `app/(tabs)/_layout.tsx`, plus placeholders `index.tsx`, `history.tsx` and `settings.tsx`.
   - **Tests:** the gate renders the right stack.
@@ -410,3 +410,9 @@ Every task is done only when `npm run check` passes and its listed tests pass. T
     - The revoked screen's "Activate again" calls `acknowledgeRevokedNotice()`.
     - Haptics have a Settings toggle (Q18); DESIGN.md is aligned.
   - Not verifiable here: real sound and haptics, and the silent switch (needs a physical iPhone).
+- 2026-12-16: Phase 4a done. `npm run check`: 688 tests. The dev build boots in the iPhone 17 Pro Simulator to "Activate this device" with no red screen (screenshot checked).
+  - Added `@expo/vector-icons` (MIT, Expo-bundled); `Icon.tsx` now uses Ionicons. `react-native-svg` was skipped: the PNG symbol is used instead.
+  - Hooks for 4b: `useRosterSync()`, `useMidnightResetSubscription(cb)` (from `src/app-shell/AppShellProvider.tsx`).
+  - Route safety: every route file under `app/` must be listed in `src/app-shell/rootRouteScreens.ts` (a test enforces it). 4b.2b adds `'emergency/[historyId]'` to the `tabs` list; 4b.1 changes the onboarding entry if it adds an `(onboarding)/_layout.tsx`.
+  - Onboarding calls `activateDevice(code, getSharedApiClient())` itself.
+  - Environment note: `xcodebuild -runFirstLaunch` processes are stuck (CoreSimulator 1174.21 vs Xcode's 1215.3); `simctl` works at the moment. The installed dev build predates the per-variant URL schemes, so rebuild the dev client before deep-link tests.
