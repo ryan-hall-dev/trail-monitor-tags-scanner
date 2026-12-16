@@ -1,22 +1,19 @@
-// Shared layout for the blocking full-screen states (DESIGN.md "Activation, Lock, Revoked"): brand
-// mark, centred icon disc, title, supporting copy, an optional inline message and the actions at the
-// bottom. Sits on the canvas (no Forest band), matching the root layout's status bar choice. Shows
-// no personal data: these screens can appear before unlock.
+// Shared layout for the blocking full-screen states (DESIGN.md "Activation, Lock, Revoked"; mockup
+// manual-entry-lock-revoked.png): Forest header band, centred icon disc, title, supporting copy, an
+// optional inline message and the actions at the bottom. The header shows no club name: these
+// screens show no personal data, as they can appear before unlock.
 import type { ReactNode } from 'react';
-import { Image, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import {
-  BRAND_NAME,
-  BRAND_SYMBOL_ASPECT_RATIO,
-  BRAND_SYMBOL_IMAGE,
-} from '../../components/brandSymbol';
 import { Icon, type IconName } from '../../components/Icon';
+import { ScreenHeader } from '../../components/ScreenHeader';
 import { useTheme } from '../../theme/ThemeProvider';
 import { RADIUS, SPACING, TYPOGRAPHY } from '../../theme/tokens';
 import { InlineMessage } from './InlineMessage';
 
-const BRAND_SYMBOL_HEIGHT = 32;
+export const CENTRED_MESSAGE_HEADER_TEST_ID = 'centred-message-header';
+
 const ICON_DISC_SIZE = 120;
 const ICON_SIZE = 56;
 
@@ -53,30 +50,8 @@ export function CentredMessageScreen({
   const titleColor = tone === 'danger' ? colors.danger : colors.textPrimary;
 
   return (
-    <View
-      testID={testID}
-      style={[
-        styles.screen,
-        {
-          backgroundColor: colors.background,
-          paddingTop: safeAreaInsets.top + SPACING.md,
-          paddingBottom: safeAreaInsets.bottom + SPACING.md,
-        },
-      ]}
-    >
-      <View
-        accessible
-        accessibilityRole="image"
-        accessibilityLabel={BRAND_NAME}
-        style={styles.brandRow}
-      >
-        <Image
-          source={BRAND_SYMBOL_IMAGE}
-          resizeMode="contain"
-          style={[styles.brandSymbol, { tintColor: colors.accent }]}
-        />
-        <Text style={[styles.brandName, { color: colors.textPrimary }]}>{BRAND_NAME}</Text>
-      </View>
+    <View testID={testID} style={[styles.screen, { backgroundColor: colors.background }]}>
+      <ScreenHeader testID={CENTRED_MESSAGE_HEADER_TEST_ID} />
       <ScrollView contentContainerStyle={styles.content}>
         <View style={[styles.iconDisc, { backgroundColor: iconDiscColor }]}>
           <Icon name={iconName} size={ICON_SIZE} color={iconColor} />
@@ -91,7 +66,9 @@ export function CentredMessageScreen({
         ))}
         {statusMessage !== undefined && <InlineMessage message={statusMessage} />}
       </ScrollView>
-      <View style={styles.actions}>{actions}</View>
+      <View style={[styles.actions, { paddingBottom: safeAreaInsets.bottom + SPACING.md }]}>
+        {actions}
+      </View>
     </View>
   );
 }
@@ -99,27 +76,13 @@ export function CentredMessageScreen({
 const styles = StyleSheet.create({
   screen: {
     flex: 1,
-    paddingHorizontal: SPACING.screenHorizontal,
-  },
-  brandRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: SPACING.sm,
-  },
-  brandSymbol: {
-    height: BRAND_SYMBOL_HEIGHT,
-    width: BRAND_SYMBOL_HEIGHT * BRAND_SYMBOL_ASPECT_RATIO,
-  },
-  brandName: {
-    ...TYPOGRAPHY.section,
-    flexShrink: 1,
   },
   content: {
     flexGrow: 1,
     alignItems: 'center',
     justifyContent: 'center',
     gap: SPACING.md,
+    paddingHorizontal: SPACING.screenHorizontal,
     paddingVertical: SPACING.lg,
   },
   iconDisc: {
@@ -139,5 +102,6 @@ const styles = StyleSheet.create({
   },
   actions: {
     gap: SPACING.sm,
+    paddingHorizontal: SPACING.screenHorizontal,
   },
 });

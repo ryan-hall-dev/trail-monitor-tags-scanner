@@ -22,6 +22,7 @@ import {
 import { hydrateAppSettingsFromStorage } from '../../../src/settings/settingsStore';
 import * as databaseModule from '../../../src/storage/database';
 import { loadDeviceCredentials } from '../../../src/storage/secureCredentials';
+import { SEMANTIC_COLORS, TYPOGRAPHY } from '../../../src/theme/tokens';
 import { secureStoreMock } from '../../../test-support/secureStoreMock';
 import { COLOR_SCHEMES, renderWithTheme } from '../../components/renderWithTheme';
 
@@ -89,6 +90,25 @@ describe('Activate screen', () => {
       expect(getCodeField()).toHaveProp('autoCorrect', false);
       expect(getCodeField()).toHaveProp('textContentType', 'oneTimeCode');
       expect(getActivateButton()).toBeDisabled();
+    },
+  );
+
+  it.each(COLOR_SCHEMES)(
+    'shows a muted, regular-weight placeholder, then the code in strong text, in %s',
+    async (scheme) => {
+      await renderWithTheme(<ActivateScreen />, scheme);
+      expect(getCodeField()).toHaveProp('placeholder', 'Activation code');
+      expect(getCodeField()).toHaveProp(
+        'placeholderTextColor',
+        SEMANTIC_COLORS[scheme].textSecondary,
+      );
+      expect(getCodeField()).toHaveStyle({ fontWeight: TYPOGRAPHY.body.fontWeight });
+
+      await fireEvent.changeText(getCodeField(), SYNTHETIC_ACTIVATION_CODE);
+      expect(getCodeField()).toHaveStyle({
+        color: SEMANTIC_COLORS[scheme].textPrimary,
+        fontWeight: TYPOGRAPHY.bodyStrong.fontWeight,
+      });
     },
   );
 

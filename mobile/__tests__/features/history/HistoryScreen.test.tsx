@@ -6,6 +6,7 @@ import type { HistoryEntry } from '../../../src/domain/types';
 import {
   HISTORY_LOAD_FAILED_TEXT,
   NO_SCANS_TODAY_TEXT,
+  REAUTHENTICATION_FAILED_BANNER_TEST_ID,
   REAUTHENTICATION_FAILED_TEXT,
   VIEW_EMERGENCY_CONTACT_PROMPT_REASON,
 } from '../../../src/features/history/HistoryScreen';
@@ -318,6 +319,35 @@ describe('HistoryScreen', () => {
     expect(requestReauthenticationMock).toHaveBeenCalledTimes(1);
     expect(router.push).not.toHaveBeenCalled();
     expect(screen.getByText(REAUTHENTICATION_FAILED_TEXT)).toBeOnTheScreen();
+  });
+
+  it('shows the failure as an alert banner over the list, outside it, so rows do not move', async () => {
+    requestReauthenticationMock.mockResolvedValue(false);
+    await insertEntries([REVOKED_WITH_CONTACT]);
+    await renderHistoryScreen();
+
+    await fireEvent.press(screen.getByTestId('history-row-history-revoked'));
+
+    const banner = screen.getByTestId(REAUTHENTICATION_FAILED_BANNER_TEST_ID);
+    expect(banner).toHaveStyle({ position: 'absolute' });
+    expect(within(banner).getByRole('alert')).toHaveTextContent(REAUTHENTICATION_FAILED_TEXT);
+    expect(within(screen.getByTestId('history-list')).queryByRole('alert')).toBeNull();
+  });
+
+  it('dismisses the banner, and clears it on the next attempt', async () => {
+    requestReauthenticationMock.mockResolvedValue(false);
+    await insertEntries([REVOKED_WITH_CONTACT]);
+    await renderHistoryScreen();
+
+    await fireEvent.press(screen.getByTestId('history-row-history-revoked'));
+    await fireEvent.press(screen.getByRole('button', { name: 'Dismiss' }));
+    expect(screen.queryByText(REAUTHENTICATION_FAILED_TEXT)).toBeNull();
+
+    await fireEvent.press(screen.getByTestId('history-row-history-revoked'));
+    expect(screen.getByText(REAUTHENTICATION_FAILED_TEXT)).toBeOnTheScreen();
+    requestReauthenticationMock.mockResolvedValue(true);
+    await fireEvent.press(screen.getByTestId('history-row-history-revoked'));
+    expect(screen.queryByText(REAUTHENTICATION_FAILED_TEXT)).toBeNull();
   });
 
   it('ignores more taps while the prompt is showing', async () => {

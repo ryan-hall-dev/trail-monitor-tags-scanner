@@ -108,6 +108,11 @@ describe('in demo builds', () => {
     setIsDevelopmentBuild(false);
   });
 
+  // Releases the offline hold a test may have left (runs before the outer afterEach).
+  afterEach(() => {
+    redirect('/debug/scenario?reset=1');
+  });
+
   describe('debug/scenario', () => {
     it('updates the fake API scenario and stays on the current screen', () => {
       sessionStore.setState(UNLOCKED_TABS_SESSION);
@@ -134,6 +139,44 @@ describe('in demo builds', () => {
 
       redirect('/debug/scenario?reset=1');
       expect(getFakeApiScenario()).toEqual(DEFAULT_FAKE_API_SCENARIO);
+    });
+
+    it('shows the app offline with offline=1 and online again with offline=0', () => {
+      sessionStore.setState({ ...UNLOCKED_TABS_SESSION, isOnline: true });
+
+      redirect('/debug/scenario?offline=1');
+      expect(getSessionState().isOnline).toBe(false);
+
+      redirect('/debug/scenario?offline=0');
+      expect(getSessionState().isOnline).toBe(true);
+    });
+
+    it('shows the app online again after reset=1, unless the reset link sets offline=1', () => {
+      redirect('/debug/scenario?offline=1');
+      redirect('/debug/scenario?reset=1');
+      expect(getSessionState().isOnline).toBe(true);
+
+      redirect('/debug/scenario?reset=1&offline=1');
+      expect(getSessionState().isOnline).toBe(false);
+    });
+
+    it('holds the app offline against a network event until the scenario goes back online', () => {
+      redirect('/debug/scenario?offline=1');
+
+      // What the roster sync network listener does when the OS reports a connection.
+      getSessionState().setOnline(true);
+      expect(getSessionState().isOnline).toBe(false);
+
+      redirect('/debug/scenario?reset=1');
+      getSessionState().setOnline(false);
+      getSessionState().setOnline(true);
+      expect(getSessionState().isOnline).toBe(true);
+    });
+
+    it('leaves the connection state alone for a scenario that does not change it', () => {
+      sessionStore.setState({ isOnline: false });
+      redirect('/debug/scenario?revoked=1&latencyMs=10');
+      expect(getSessionState().isOnline).toBe(false);
     });
 
     it('navigates to / when the link launched the app', () => {

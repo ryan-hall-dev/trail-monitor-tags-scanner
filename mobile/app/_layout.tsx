@@ -14,7 +14,7 @@ import { AppStartupFailedView } from '../src/app-shell/AppStartupFailedView';
 import { GATED_ROOT_ROUTES, ROOT_ROUTE_SCREEN_NAMES } from '../src/app-shell/rootRouteScreens';
 import { PrivacyCover } from '../src/components/PrivacyCover';
 import { recordAppActivity } from '../src/session/appLock';
-import { resolveRootRoute, type RootRoute } from '../src/session/resolveRootRoute';
+import { resolveRootRoute } from '../src/session/resolveRootRoute';
 import { selectIsPrivacyCoverVisible, useSessionStore } from '../src/session/sessionStore';
 import { ThemeProvider, useTheme, type Theme } from '../src/theme/ThemeProvider';
 
@@ -34,12 +34,14 @@ export default function RootLayout() {
   );
 }
 
-// The tabs open under the Forest header band in both themes; the other screens sit on the canvas.
+// Every signed-in or onboarding screen opens under the Forest header band, so its status bar text is
+// light in both themes. Only the plain-canvas views (loading, startup failure, the privacy cover)
+// need dark text in the light theme.
 function getStatusBarStyle(
-  rootRoute: RootRoute,
+  isCanvasShowing: boolean,
   colorScheme: Theme['colorScheme'],
 ): StatusBarStyle {
-  if (rootRoute === 'tabs' || colorScheme === 'dark') return 'light';
+  if (colorScheme === 'dark' || !isCanvasShowing) return 'light';
   return 'dark';
 }
 
@@ -84,7 +86,12 @@ function RootGate() {
         )
       )}
       {isPrivacyCoverVisible && <PrivacyCover />}
-      <StatusBar style={getStatusBarStyle(rootRoute, colorScheme)} />
+      <StatusBar
+        style={getStatusBarStyle(
+          isStartupFailed || rootRoute === 'loading' || isPrivacyCoverVisible,
+          colorScheme,
+        )}
+      />
     </View>
   );
 }

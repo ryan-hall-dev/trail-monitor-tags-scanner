@@ -1,0 +1,54 @@
+# Activation happy path through the UI with the fake demo code DEMO-ACTIVATE: Activate → Device
+# activated → first unlock → Roster ready → Scan tab (club + Online). No onboarding screen shows any
+# rider data (only the club name, which is not personal data).
+appId: com.trailmonitortags.scanner.demo
+name: Onboarding - activate to Scan tab
+tags:
+  - onboarding-security
+---
+- runFlow: ../_shared/launch-clean.yaml
+- extendedWaitUntil:
+    visible:
+      id: 'activation-code-input'
+    timeout: 20000
+- assertVisible: 'Activate this device'
+- assertVisible: 'Enter the single-use code from your platform admin.'
+- assertVisible: 'Internet required for setup.'
+- runFlow: _helpers/assert-no-rider-data.yaml
+- takeScreenshot: onboarding-security-activate-empty
+- tapOn:
+    id: 'activation-code-input'
+- inputText: 'DEMO-ACTIVATE'
+- hideKeyboard
+- takeScreenshot: onboarding-security-activate-filled
+- tapOn:
+    id: 'activate-button'
+- extendedWaitUntil:
+    visible: 'Device activated'
+    timeout: 15000
+- assertVisible: "Your club's details download in the next step."
+- assertVisible:
+    id: 'first-unlock-button'
+- runFlow: _helpers/assert-no-rider-data.yaml
+- takeScreenshot: onboarding-security-activated
+- tapOn:
+    id: 'first-unlock-button'
+- extendedWaitUntil:
+    visible:
+      id: 'start-scanning-button'
+    timeout: 15000
+- assertVisible: 'Roster ready'
+- assertVisible:
+    id: 'roster-summary'
+- runFlow: _helpers/assert-no-rider-data.yaml
+- takeScreenshot: onboarding-security-roster-ready
+- tapOn:
+    id: 'start-scanning-button'
+- extendedWaitUntil:
+    visible:
+      id: 'scanner-content'
+    timeout: 15000
+- assertVisible: 'Demo Valley Riders'
+- assertVisible: 'Online'
+- assertVisible: '0 scans today'
+- takeScreenshot: onboarding-security-scan-tab

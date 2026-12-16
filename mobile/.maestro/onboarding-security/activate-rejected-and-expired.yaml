@@ -1,0 +1,70 @@
+# Activation failures never wipe or block: a wrong code shows the rejected message and the field
+# keeps the code; DEMO-EXPIRED shows the expired message; then DEMO-ACTIVATE still succeeds.
+# Messages: src/features/onboarding/activationErrorMessage.ts.
+appId: com.trailmonitortags.scanner.demo
+name: Onboarding - rejected and expired codes, then success
+tags:
+  - onboarding-security
+---
+- runFlow: ../_shared/launch-clean.yaml
+- extendedWaitUntil:
+    visible:
+      id: 'activation-code-input'
+    timeout: 20000
+# 1. A code the fake backend does not recognise (422 → rejected).
+- tapOn:
+    id: 'activation-code-input'
+- inputText: 'WRONG-CODE-123'
+- hideKeyboard
+- tapOn:
+    id: 'activate-button'
+- extendedWaitUntil:
+    visible:
+      id: 'activation-error'
+    timeout: 15000
+- assertVisible: "That code wasn't recognised. Check it and try again."
+# The field keeps what was typed, so it can be corrected.
+- assertVisible:
+    id: 'activation-code-input'
+    text: 'WRONG-CODE-123'
+- assertVisible: 'Activate this device'
+- takeScreenshot: onboarding-security-activate-rejected
+# 2. Retry with the documented expired demo code (410 → expired).
+- tapOn:
+    id: 'activation-code-input'
+- eraseText: 30
+- inputText: 'DEMO-EXPIRED'
+- hideKeyboard
+- tapOn:
+    id: 'activate-button'
+- extendedWaitUntil:
+    visible: 'That code has expired. Ask your platform admin for a new one.'
+    timeout: 15000
+- assertVisible:
+    id: 'activation-code-input'
+    text: 'DEMO-EXPIRED'
+- takeScreenshot: onboarding-security-activate-expired
+# 3. The failures left nothing behind: the accepted code activates normally.
+- tapOn:
+    id: 'activation-code-input'
+- eraseText: 30
+- inputText: 'DEMO-ACTIVATE'
+- hideKeyboard
+- tapOn:
+    id: 'activate-button'
+- extendedWaitUntil:
+    visible: 'Device activated'
+    timeout: 15000
+- tapOn:
+    id: 'first-unlock-button'
+- extendedWaitUntil:
+    visible:
+      id: 'start-scanning-button'
+    timeout: 15000
+- tapOn:
+    id: 'start-scanning-button'
+- extendedWaitUntil:
+    visible:
+      id: 'scanner-content'
+    timeout: 15000
+- assertVisible: 'Demo Valley Riders'

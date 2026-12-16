@@ -1,0 +1,54 @@
+# Lock and re-auth (fake authenticator). A locked app shows only the lock screen with a retry
+# message and no personal data. A cancelled or failed prompt keeps it locked; Unlock after a
+# successful prompt returns to the Scan tab. No deep link can unlock.
+appId: com.trailmonitortags.scanner.demo
+name: Security - lock and unlock
+tags:
+  - onboarding-security
+---
+- runFlow: ../_shared/launch-clean.yaml
+- runFlow: ../_shared/activate-demo-device.yaml
+# 1. Cancelled prompt (user_cancel).
+- runFlow:
+    file: _helpers/lock-with-failing-prompt.yaml
+    env:
+      NEXT_OUTCOME: 'cancel'
+- takeScreenshot: onboarding-security-locked-after-cancel
+# Unlock tapped again while the authenticator still cancels: stays locked.
+- tapOn: 'Unlock'
+- extendedWaitUntil:
+    visible: 'Couldn’t unlock. Tap Unlock to try again.'
+    timeout: 10000
+- assertVisible:
+    id: 'lock-screen'
+- runFlow:
+    file: ../_shared/deep-link.yaml
+    env:
+      LINK: 'debug/authenticator?next=success'
+# Changing the authenticator never unlocks by itself.
+- assertVisible:
+    id: 'lock-screen'
+- tapOn: 'Unlock'
+- extendedWaitUntil:
+    visible:
+      id: 'scanner-content'
+    timeout: 10000
+- assertVisible: 'Demo Valley Riders'
+# 2. Failed prompt (authentication_failed).
+- runFlow:
+    file: _helpers/lock-with-failing-prompt.yaml
+    env:
+      NEXT_OUTCOME: 'failure'
+- takeScreenshot: onboarding-security-locked-after-failure
+- runFlow:
+    file: ../_shared/deep-link.yaml
+    env:
+      LINK: 'debug/authenticator?next=success'
+- assertVisible:
+    id: 'lock-screen'
+- tapOn: 'Unlock'
+- extendedWaitUntil:
+    visible:
+      id: 'scanner-content'
+    timeout: 10000
+- assertVisible: '0 scans today'

@@ -1,0 +1,7 @@
+# Scanning helper for the visual tour: scan PAYLOAD, screenshot the panel as SHOT, then Scan next.
+appId: com.trailmonitortags.scanner.demo
+---
+- runFlow:
+    file: scan-payload.yaml
+- takeScreenshot: ${SHOT}
+- runFlow: dismiss-result.yaml

@@ -1,8 +1,9 @@
 import { act, fireEvent, screen, within } from '@testing-library/react-native';
-import { Alert, type AlertButton } from 'react-native';
+import { Alert, ScrollView, type AlertButton } from 'react-native';
 
 import { useRosterSync } from '../../../src/app-shell/AppShellProvider';
 import {
+  DEACTIVATION_ERROR_MESSAGE_TEST_ID,
   PREFERENCE_SAVE_FAILED_MESSAGE,
   PREFERENCE_SAVE_FAILED_MESSAGE_DURATION_MILLISECONDS,
   PRIVACY_NOTE,
@@ -331,6 +332,28 @@ describe('Deactivate this device', () => {
       screen.getByRole('alert', { name: DEACTIVATION_NOT_CONFIRMED_MESSAGE }),
     ).toBeOnTheScreen();
     expect(screen.getByRole('button', { name: 'Deactivate this device' })).not.toBeBusy();
+  });
+
+  it('shows the not-confirmed message above the button and scrolls it into view', async () => {
+    // The ScrollView mock's scrollToEnd is a shared jest.fn, so clear calls from earlier tests.
+    const scrollToEndSpy = jest.spyOn(ScrollView.prototype, 'scrollToEnd').mockClear();
+    requestReauthenticationMock.mockResolvedValue(false);
+    const { pressAlertButton } = await openDeactivationDialog();
+    expect(scrollToEndSpy).not.toHaveBeenCalled();
+    await pressAlertButton('Deactivate');
+
+    expect(scrollToEndSpy).toHaveBeenCalledTimes(1);
+    expect(scrollToEndSpy).toHaveBeenCalledWith({ animated: true });
+    const deactivateSection = screen.getByTestId(DEACTIVATION_ERROR_MESSAGE_TEST_ID).parent;
+    const deactivateSectionChildren = deactivateSection?.children ?? [];
+    const messageIndex = deactivateSectionChildren.indexOf(
+      screen.getByTestId(DEACTIVATION_ERROR_MESSAGE_TEST_ID),
+    );
+    const buttonIndex = deactivateSectionChildren.indexOf(
+      screen.getByRole('button', { name: 'Deactivate this device' }),
+    );
+    expect(messageIndex).toBeGreaterThanOrEqual(0);
+    expect(messageIndex).toBeLessThan(buttonIndex);
   });
 
   it('wipes as deactivated exactly once after re-authentication', async () => {

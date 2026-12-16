@@ -1,0 +1,12 @@
+# Helper subflow: asserts that no rider personal data from the demo fixtures (rider names and
+# emergency-contact names, fake API fixtures.ts) is on screen. assertNotVisible passes at once when
+# the text is absent, so this is fast. Regexes match the name anywhere in a label.
+appId: com.trailmonitortags.scanner.demo
+---
+- assertNotVisible: '.*Quillfeather.*'
+- assertNotVisible: '.*Brackenridge.*'
+- assertNotVisible: '.*Fernsworth.*'
+- assertNotVisible: '.*Stonecrop.*'
+- assertNotVisible: '.*Mossgrove.*'
+- assertNotVisible: '.*Ridgeway.*'
+- assertNotVisible: '.*07700.*'

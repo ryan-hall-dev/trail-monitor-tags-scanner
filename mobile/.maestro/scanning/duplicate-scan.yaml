@@ -1,0 +1,52 @@
+# Scanning: the 10 s duplicate filter (plan Scope "10 s duplicate filter plus previously scanned
+# today"; Decisions "History"). A repeat inside the window is ignored; after the window it counts
+# again and the panel says "Previously scanned today HH:mm" (read from history).
+#
+# Uses the Expired fixture on purpose: its panel stays until "Scan next". Maestro's `repeat ...
+# while: notVisible` WAITS for a visible element to go away, so with the self-resetting Valid
+# panel the loop would never see the panel and would keep scanning.
+appId: com.trailmonitortags.scanner.demo
+name: Scanning - duplicate scan within 10 s counts once
+tags:
+  - scanning
+---
+- runFlow: ../_shared/launch-clean.yaml
+- runFlow: ../_shared/activate-demo-device.yaml
+- runFlow:
+    file: subflows/scan-payload.yaml
+    env:
+      PAYLOAD: 'expired'
+- assertVisible: 'Barnaby Fernsworth'
+- assertNotVisible: 'Previously scanned today.*'
+- runFlow: subflows/dismiss-result.yaml
+- assertVisible: '1 scan today'
+# Same payload again, a few seconds after the first: ignored (no panel, count stays 1).
+- runFlow:
+    file: ../_shared/deep-link.yaml
+    env:
+      LINK: 'debug/scan?payload=expired'
+- assertNotVisible:
+    id: 'scan-result-panel'
+- assertVisible: '1 scan today'
+# Keep re-scanning until the window has passed and a scan is accepted again. The window is fixed
+# from the first accepted scan (ignored repeats don't extend it), so this ends after ~10 s.
+- repeat:
+    times: 15
+    while:
+      notVisible:
+        id: 'scan-result-panel'
+    commands:
+      - openLink:
+          link: 'trailmonitortags-demo://debug/scan?payload=expired'
+      - extendedWaitUntil:
+          visible:
+            id: 'scan-result-panel'
+          timeout: 1500
+          optional: true
+- assertVisible:
+    id: 'scan-result-status'
+    text: 'Expired'
+- assertVisible: 'Previously scanned today \d{2}:\d{2}'
+- takeScreenshot: scanning-result-expired-previously-scanned-light
+- runFlow: subflows/dismiss-result.yaml
+- assertVisible: '2 scans today'

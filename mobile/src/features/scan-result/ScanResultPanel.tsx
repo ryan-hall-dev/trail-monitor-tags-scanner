@@ -2,7 +2,7 @@
 // Interface contract with 4b.2a (scanner): keep the exported props type and component name.
 //
 // - Valid / Expired / Revoked show the rider, the verification source and, when a contact exists,
-//   the Emergency contact button (Q6). Unable to verify / Invalid QR show only the reason (Q7).
+//   the Emergency details button (Q6). Unable to verify / Invalid QR show only the reason (Q7).
 // - Valid resets itself after 3 s. The countdown pauses while the user touches the panel and while
 //   this screen is not focused (the ICE route is pushed on top while the panel stays mounted); it
 //   restarts from 3 when it may run again. Other statuses wait for "Scan next".
@@ -57,7 +57,7 @@ export function ScanResultPanel({
   const [isUserTouchingPanel, setIsUserTouchingPanel] = useState(false);
   const [autoResetSecondsRemaining, setAutoResetSecondsRemaining] =
     useState(VALID_AUTO_RESET_SECONDS);
-  // Set on the Emergency contact press, before the navigation blur arrives, so no tick can reset
+  // Set on the Emergency details press, before the navigation blur arrives, so no tick can reset
   // the scanner in between and a second tap cannot push the route twice. Cleared when the panel
   // regains focus, or after a safety timeout if the push never blurred it (so the countdown and
   // the button cannot stay frozen).
@@ -163,7 +163,7 @@ export function ScanResultPanel({
             scanResult.emergencyContact !== undefined && (
               <Button
                 testID="scan-result-emergency-contact"
-                label="Emergency contact"
+                label="Emergency details"
                 variant="secondary"
                 leadingIconName="heart-outline"
                 accessibilityHint="Opens the rider's emergency contact"
@@ -244,7 +244,12 @@ function RiderDetails({ scanResult }: { scanResult: ScanResult }) {
           accessibilityLabel={`Offline. ${describeOfflineVerification(scanResult.rosterSyncedAt)}`}
           style={[styles.offlineBadge, { borderColor: colors.border }]}
         >
-          <Icon name="phone-portrait-outline" size={18} color={colors.textPrimary} />
+          <Icon
+            testID="scan-result-offline-badge-icon-cloud-offline-outline"
+            name="cloud-offline-outline"
+            size={18}
+            color={colors.textPrimary}
+          />
           <Text style={[styles.offlineLabel, { color: colors.textPrimary }]}>Offline</Text>
           <Text style={[styles.supportText, { color: colors.textSecondary }]}>
             {describeOfflineVerification(scanResult.rosterSyncedAt)}

@@ -22,6 +22,10 @@ import { useTheme } from '../../theme/ThemeProvider';
 import { SPACING, TYPOGRAPHY } from '../../theme/tokens';
 import { buildTelephoneUrl, getFirstName } from './emergencyCall';
 
+// "Emergency" must fit on one line next to the heart icon at the largest Dynamic Type sizes;
+// uncapped, the 32pt title broke inside the word. 1.5x (48pt) still wraps only between words.
+export const EMERGENCY_TITLE_MAX_FONT_SIZE_MULTIPLIER = 1.5;
+
 export interface EmergencyContactScreenProps {
   historyId: string;
 }
@@ -89,7 +93,12 @@ export function EmergencyContactScreen({ historyId }: EmergencyContactScreenProp
       >
         <View style={styles.titleRow}>
           <Icon name="heart-outline" size={32} color={colors.textPrimary} />
-          <Text accessibilityRole="header" style={[styles.title, { color: colors.textPrimary }]}>
+          <Text
+            testID="emergency-title"
+            accessibilityRole="header"
+            maxFontSizeMultiplier={EMERGENCY_TITLE_MAX_FONT_SIZE_MULTIPLIER}
+            style={[styles.title, { color: colors.textPrimary }]}
+          >
             Emergency details
           </Text>
         </View>
@@ -166,7 +175,7 @@ function EmergencyContactDetails({
       </View>
 
       <Card style={styles.contactCard}>
-        <Text style={[styles.overline, { color: colors.textSecondary }]}>Emergency contact</Text>
+        <Text style={[styles.overline, { color: colors.textSecondary }]}>Primary contact</Text>
         <Text style={[styles.contactName, { color: colors.textPrimary }]}>
           {emergencyContact.name}
         </Text>

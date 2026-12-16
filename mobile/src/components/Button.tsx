@@ -1,4 +1,11 @@
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Pressable,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 
 import { useTheme, type Theme } from '../theme/ThemeProvider';
 import {
@@ -10,6 +17,9 @@ import {
   TYPOGRAPHY,
 } from '../theme/tokens';
 import { Icon, type IconName } from './Icon';
+
+/** Leading icon size at the default text size; it grows with Dynamic Type like the label. */
+export const BUTTON_ICON_BASE_SIZE = 20;
 
 export type ButtonVariant = 'primary' | 'secondary' | 'destructive' | 'ghost';
 
@@ -74,6 +84,7 @@ export function Button({
   testID,
 }: ButtonProps) {
   const { colors } = useTheme();
+  const { fontScale } = useWindowDimensions();
   const variantColors = getVariantColors(variant, colors);
   const isInteractionBlocked = isDisabled || isLoading;
 
@@ -105,7 +116,12 @@ export function Button({
           />
         ) : (
           leadingIconName && (
-            <Icon name={leadingIconName} size={20} color={variantColors.labelColor} />
+            <Icon
+              testID={testID ? `${testID}-icon` : undefined}
+              name={leadingIconName}
+              size={Math.round(BUTTON_ICON_BASE_SIZE * fontScale)}
+              color={variantColors.labelColor}
+            />
           )
         )}
         <Text style={[styles.label, { color: variantColors.labelColor }]}>{label}</Text>

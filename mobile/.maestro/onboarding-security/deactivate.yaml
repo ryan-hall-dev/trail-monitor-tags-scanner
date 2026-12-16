@@ -1,0 +1,73 @@
+# Deactivation: Settings → "Deactivate this device" → confirmation with the exact warning →
+# re-authentication → local wipe → Activation. Cancel, or a failed re-authentication, keeps the
+# device active with its data. After the wipe a relaunch shows Activation, and History after
+# re-activation is empty.
+appId: com.trailmonitortags.scanner.demo
+name: Security - deactivate this device
+tags:
+  - onboarding-security
+---
+- runFlow: ../_shared/launch-clean.yaml
+- runFlow: ../_shared/activate-demo-device.yaml
+- runFlow: _helpers/record-one-valid-scan.yaml
+- tapOn: 'Settings'
+- extendedWaitUntil:
+    visible: 'Device status, Active'
+    timeout: 10000
+# 1. Cancel keeps the device active.
+- runFlow: _helpers/open-deactivate-confirmation.yaml
+- takeScreenshot: onboarding-security-deactivate-confirm
+- tapOn: 'Cancel'
+- extendedWaitUntil:
+    visible: 'Device status, Active'
+    timeout: 10000
+# 2. Confirmed, but the re-authentication fails: still active, with an explanation.
+- runFlow:
+    file: ../_shared/deep-link.yaml
+    env:
+      LINK: 'debug/authenticator?next=failure'
+- runFlow: _helpers/open-deactivate-confirmation.yaml
+- tapOn: 'Deactivate'
+- extendedWaitUntil:
+    visible: 'Face ID or passcode didn’t confirm it’s you. This device is still active.'
+    timeout: 10000
+- takeScreenshot: onboarding-security-deactivate-reauth-failed
+- scrollUntilVisible:
+    element: 'Device status, Active'
+    direction: UP
+    timeout: 10000
+# The data is still there.
+- tapOn: 'History'
+- extendedWaitUntil:
+    visible: '1 scan today'
+    timeout: 10000
+- tapOn: 'Settings'
+- scrollUntilVisible:
+    element: 'Device status, Active'
+    direction: UP
+    timeout: 10000
+# 3. Confirmed and re-authenticated: wiped, back to Activation.
+- runFlow:
+    file: ../_shared/deep-link.yaml
+    env:
+      LINK: 'debug/authenticator?next=success'
+- runFlow: _helpers/open-deactivate-confirmation.yaml
+- tapOn: 'Deactivate'
+- extendedWaitUntil:
+    visible:
+      id: 'activation-code-input'
+    timeout: 15000
+- assertVisible: 'Activate this device'
+- runFlow: _helpers/assert-no-rider-data.yaml
+# A relaunch still shows Activation: nothing activated remains (no lock screen, no revoked notice).
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: 'activation-code-input'
+    timeout: 20000
+- assertNotVisible:
+    id: 'lock-screen'
+- assertNotVisible:
+    id: 'revoked-screen'
+- runFlow: ../_shared/activate-demo-device.yaml
+- runFlow: _helpers/assert-history-empty.yaml

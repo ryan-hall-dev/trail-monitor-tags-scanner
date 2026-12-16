@@ -94,6 +94,8 @@ function ActivationCodeForm({ onActivated }: { onActivated: () => void }) {
           returnKeyType="go"
           style={[
             styles.codeField,
+            // Regular weight for the muted placeholder, so it never reads as a typed code.
+            activationCode === '' ? styles.codeFieldShowingPlaceholder : undefined,
             {
               backgroundColor: colors.surface,
               color: colors.textPrimary,
@@ -120,5 +122,8 @@ const styles = StyleSheet.create({
     borderRadius: RADIUS.button,
     paddingHorizontal: SPACING.md,
     paddingVertical: SPACING.sm,
+  },
+  codeFieldShowingPlaceholder: {
+    fontWeight: TYPOGRAPHY.body.fontWeight,
   },
 });

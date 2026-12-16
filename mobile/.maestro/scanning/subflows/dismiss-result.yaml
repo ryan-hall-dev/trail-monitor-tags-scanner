@@ -1,0 +1,9 @@
+# Scanning helper: taps "Scan next" on the result panel and waits for the scanner to come back.
+appId: com.trailmonitortags.scanner.demo
+---
+- tapOn:
+    id: 'scan-result-scan-next'
+- extendedWaitUntil:
+    visible:
+      id: 'today-scan-count'
+    timeout: 10000

@@ -1,0 +1,19 @@
+# Scanning helper: on an Unable to verify / Invalid QR panel, no rider, club or contact data of ANY
+# demo fixture may be on screen (Q7). The brand header above the panel shows this device's own club
+# (as on the Scan tab), so the club check is scoped to the panel. Absence checks return at once when
+# the text is not in the hierarchy.
+appId: com.trailmonitortags.scanner.demo
+---
+- assertVisible:
+    id: 'scan-result-scan-next'
+- assertNotVisible:
+    id: 'scan-result-emergency-contact'
+- assertNotVisible: '.*(Quillfeather|Brackenridge|Fernsworth|Stonecrop|Mossgrove|Ridgeway).*'
+- assertNotVisible: '.*Other Ridge Riders.*'
+- assertNotVisible:
+    text: '.*Demo Valley Riders.*'
+    childOf:
+      id: 'scan-result-panel'
+- assertNotVisible: '.*7700.*'
+- assertNotVisible:
+    id: 'scan-result-offline-badge'

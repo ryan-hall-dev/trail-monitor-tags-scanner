@@ -1,8 +1,8 @@
 // Settings tab (plan task 4b.4, DESIGN.md "Settings"): Registration, Sync, Preferences, About and
 // Deactivate this device. No pending-upload UI (the backend stores no scans).
 import Constants from 'expo-constants';
-import { Fragment, useEffect, useState, type ReactNode } from 'react';
-import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Alert, ScrollView, StyleSheet, Text, View, type ScrollViewInstance } from 'react-native';
 
 import { useRosterSync } from '../../app-shell/AppShellProvider';
 import { Button } from '../../components/Button';
@@ -35,6 +35,8 @@ import { useDeviceDeactivation } from './useDeviceDeactivation';
 export const PREFERENCE_SAVE_FAILED_MESSAGE = 'Couldn’t save that setting. Try again.';
 export const PREFERENCE_SAVE_FAILED_MESSAGE_DURATION_MILLISECONDS = 4000;
 export const PRIVACY_NOTE = 'Scan history stays on this device and clears at midnight.';
+export const SETTINGS_SCROLL_VIEW_TEST_ID = 'settings-scroll-view';
+export const DEACTIVATION_ERROR_MESSAGE_TEST_ID = 'deactivation-error';
 
 const THEME_PREFERENCE_OPTIONS: readonly ThemePreference[] = ['system', 'light', 'dark'];
 
@@ -233,11 +235,24 @@ export function SettingsScreen() {
   const clubName = useSessionStore(selectClubName);
   const { requestDeviceDeactivation, isDeactivating, deactivationErrorMessage } =
     useDeviceDeactivation();
+  const settingsScrollViewRef = useRef<ScrollViewInstance>(null);
+
+  // The deactivation message sits at the very bottom of the scroll content, so bring it into view
+  // when it appears (otherwise it can sit just below the visible area, above the tab bar).
+  useEffect(() => {
+    if (deactivationErrorMessage !== undefined) {
+      settingsScrollViewRef.current?.scrollToEnd({ animated: true });
+    }
+  }, [deactivationErrorMessage]);
 
   return (
     <View style={[styles.screen, { backgroundColor: colors.background }]}>
       <ScreenHeader clubName={clubName} />
-      <ScrollView contentContainerStyle={styles.content}>
+      <ScrollView
+        ref={settingsScrollViewRef}
+        testID={SETTINGS_SCROLL_VIEW_TEST_ID}
+        contentContainerStyle={styles.content}
+      >
         <Text accessibilityRole="header" style={[styles.title, { color: colors.textPrimary }]}>
           Settings
         </Text>
@@ -246,6 +261,12 @@ export function SettingsScreen() {
         <PreferencesSection />
         <AboutSection />
         <View style={styles.deactivate}>
+          {deactivationErrorMessage !== undefined && (
+            <InlineMessage
+              testID={DEACTIVATION_ERROR_MESSAGE_TEST_ID}
+              message={deactivationErrorMessage}
+            />
+          )}
           <Button
             label="Deactivate this device"
             variant="destructive"
@@ -254,9 +275,6 @@ export function SettingsScreen() {
             accessibilityHint="Removes the roster and today’s history from this phone"
             onPress={requestDeviceDeactivation}
           />
-          {deactivationErrorMessage !== undefined && (
-            <InlineMessage message={deactivationErrorMessage} />
-          )}
         </View>
       </ScrollView>
     </View>
@@ -270,6 +288,8 @@ const styles = StyleSheet.create({
   content: {
     padding: SPACING.screenHorizontal,
     gap: SPACING.lg,
+    // The tab bar sits below the scene (not over it), so this only needs to keep the last row off
+    // its edge.
     paddingBottom: SPACING.xl,
   },
   title: {

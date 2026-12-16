@@ -1,0 +1,155 @@
+# Scanning: screenshots of every reachable screen for the visual review against
+# docs/design/mockups/*.png (plan Test plan "Process"). Follows the Simulator's appearance
+# (Settings Appearance stays System). The suite run captures light; for dark run it once more with
+# the Simulator in dark mode and `-e THEME=dark` (see README.md in this folder).
+appId: com.trailmonitortags.scanner.demo
+name: Scanning - visual tour (screenshots)
+tags:
+  - scanning
+  - visual
+---
+# THEME is optional (`-e THEME=dark`); a flow-level `env:` default would override -e, so default here.
+- evalScript: "${output.theme = (typeof THEME === 'undefined' ? 'light' : THEME)}"
+- runFlow: ../_shared/launch-clean.yaml
+# Onboarding, step by step (same steps as _shared/activate-demo-device.yaml, plus screenshots).
+- extendedWaitUntil:
+    visible:
+      id: 'activation-code-input'
+    timeout: 20000
+- takeScreenshot: scanning-tour-${output.theme}-01-activate
+- tapOn:
+    id: 'activation-code-input'
+- inputText: 'DEMO-ACTIVATE'
+- hideKeyboard
+# Large Dynamic Type sizes push the button below the fold; the step scrolls.
+- scrollUntilVisible:
+    element:
+      id: 'activate-button'
+    direction: DOWN
+- tapOn:
+    id: 'activate-button'
+- extendedWaitUntil:
+    visible: 'Device activated'
+    timeout: 15000
+- takeScreenshot: scanning-tour-${output.theme}-02-activated
+# Large Dynamic Type sizes push the button below the fold; the step scrolls.
+- scrollUntilVisible:
+    element:
+      id: 'first-unlock-button'
+    direction: DOWN
+- tapOn:
+    id: 'first-unlock-button'
+- extendedWaitUntil:
+    visible: 'Roster ready'
+    timeout: 15000
+- takeScreenshot: scanning-tour-${output.theme}-03-roster-ready
+# Large Dynamic Type sizes push the button below the fold; the step scrolls.
+- scrollUntilVisible:
+    element:
+      id: 'start-scanning-button'
+    direction: DOWN
+- tapOn:
+    id: 'start-scanning-button'
+- extendedWaitUntil:
+    visible:
+      id: 'scanner-content'
+    timeout: 15000
+- takeScreenshot: scanning-tour-${output.theme}-04-scan
+
+# Result panels.
+- runFlow:
+    file: subflows/shoot-result.yaml
+    env:
+      PAYLOAD: 'valid'
+      SHOT: 'scanning-tour-${output.theme}-05-result-valid'
+- runFlow:
+    file: subflows/shoot-result.yaml
+    env:
+      PAYLOAD: 'expired'
+      SHOT: 'scanning-tour-${output.theme}-06-result-expired'
+# Revoked stays up, so the Emergency contact screen is captured from it (one scan: a second scan
+# of the same tag within 10 s would be ignored by the duplicate filter).
+- runFlow:
+    file: subflows/scan-payload.yaml
+    env:
+      PAYLOAD: 'revoked'
+- takeScreenshot: scanning-tour-${output.theme}-07-result-revoked
+- tapOn:
+    id: 'scan-result-emergency-contact'
+# The panel's button is also labelled "Emergency details": wait for the screen's own title.
+- extendedWaitUntil:
+    visible:
+      id: 'emergency-title'
+    timeout: 5000
+- takeScreenshot: scanning-tour-${output.theme}-12-emergency
+- scrollUntilVisible:
+    element:
+      id: 'emergency-back'
+    direction: DOWN
+- tapOn:
+    id: 'emergency-back'
+- runFlow: subflows/dismiss-result.yaml
+- runFlow:
+    file: subflows/shoot-result.yaml
+    env:
+      PAYLOAD: 'unknown'
+      SHOT: 'scanning-tour-${output.theme}-08-result-unable'
+- runFlow:
+    file: subflows/shoot-result.yaml
+    env:
+      PAYLOAD: 'invalid'
+      SHOT: 'scanning-tour-${output.theme}-09-result-invalid'
+- runFlow:
+    file: ../_shared/deep-link.yaml
+    env:
+      LINK: 'debug/scenario?offline=1'
+- runFlow:
+    file: subflows/shoot-result.yaml
+    env:
+      PAYLOAD: 'valid_no_contact'
+      SHOT: 'scanning-tour-${output.theme}-10-result-valid-offline'
+- takeScreenshot: scanning-tour-${output.theme}-11-scan-offline-scenario
+- runFlow:
+    file: ../_shared/deep-link.yaml
+    env:
+      LINK: 'debug/scenario?offline=0'
+
+# History, Settings (top and scrolled to the bottom).
+- tapOn: 'History'
+- extendedWaitUntil:
+    visible:
+      id: 'history-list'
+    timeout: 5000
+- takeScreenshot: scanning-tour-${output.theme}-13-history
+- tapOn: 'Settings'
+- extendedWaitUntil:
+    visible: 'Sync now'
+    timeout: 5000
+- takeScreenshot: scanning-tour-${output.theme}-14-settings
+- scrollUntilVisible:
+    element: 'Deactivate this device'
+    direction: DOWN
+- takeScreenshot: scanning-tour-${output.theme}-15-settings-bottom
+
+# Lock screen (failed unlock keeps it up), then unlock.
+- runFlow:
+    file: ../_shared/deep-link.yaml
+    env:
+      LINK: 'debug/authenticator?next=failure'
+- runFlow:
+    file: ../_shared/deep-link.yaml
+    env:
+      LINK: 'debug/lock'
+- extendedWaitUntil:
+    visible: 'Couldn’t unlock\. Tap Unlock to try again\.'
+    timeout: 10000
+- takeScreenshot: scanning-tour-${output.theme}-16-lock
+- runFlow:
+    file: ../_shared/deep-link.yaml
+    env:
+      LINK: 'debug/authenticator?next=success'
+- tapOn: 'Unlock'
+- extendedWaitUntil:
+    notVisible:
+      id: 'lock-screen'
+    timeout: 10000

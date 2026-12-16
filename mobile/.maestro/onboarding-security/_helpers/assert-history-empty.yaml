@@ -1,0 +1,11 @@
+# Helper subflow: opens the History tab and asserts today's history on this device is empty.
+appId: com.trailmonitortags.scanner.demo
+---
+- tapOn: 'History'
+- extendedWaitUntil:
+    visible: 'No scans yet today'
+    timeout: 10000
+- assertVisible: '0 scans today'
+- assertVisible: 'Valid, 0'
+- assertNotVisible:
+    id: 'history-row-.*'

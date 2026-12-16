@@ -180,6 +180,11 @@ describe('ScanResultPanel: rider statuses', () => {
     expect(screen.getByTestId('scan-result-offline-badge')).toBeOnTheScreen();
     expect(screen.getByText('Offline')).toBeOnTheScreen();
     expect(screen.getByText('Verified offline · synced 09:40')).toBeOnTheScreen();
+    expect(
+      screen.getByTestId('scan-result-offline-badge-icon-cloud-offline-outline', {
+        includeHiddenElements: true,
+      }),
+    ).toBeOnTheScreen();
   });
 
   it('shows no Offline badge for an online result', async () => {
@@ -279,13 +284,13 @@ describe('ScanResultPanel: no personal data (Q7)', () => {
   });
 });
 
-describe('ScanResultPanel: Emergency contact button (Q6)', () => {
+describe('ScanResultPanel: Emergency details button (Q6)', () => {
   const RIDER_STATUSES: readonly ScanStatus[] = ['valid', 'expired', 'revoked'];
 
   it.each(RIDER_STATUSES)('shows the button on %s when a contact exists', async (status) => {
     await renderPanel({ scanResult: buildScanResult({ status }) });
     expect(screen.getByTestId('scan-result-emergency-contact')).toBeOnTheScreen();
-    expect(screen.getByText('Emergency contact')).toBeOnTheScreen();
+    expect(screen.getByText('Emergency details')).toBeOnTheScreen();
   });
 
   it.each(RIDER_STATUSES)('hides the button on %s without a contact', async (status) => {
@@ -333,11 +338,11 @@ describe('ScanResultPanel: Valid auto-reset', () => {
   it('counts down 3 → 0 and calls onScanNext exactly once', async () => {
     const onScanNext = jest.fn();
     await renderPanel({ onScanNext });
-    expect(screen.getByText('Scanning again in 3…')).toBeOnTheScreen();
+    expect(screen.getByText('Resuming in 3s')).toBeOnTheScreen();
     await advanceSeconds(1);
-    expect(screen.getByText('Scanning again in 2…')).toBeOnTheScreen();
+    expect(screen.getByText('Resuming in 2s')).toBeOnTheScreen();
     await advanceSeconds(1);
-    expect(screen.getByText('Scanning again in 1…')).toBeOnTheScreen();
+    expect(screen.getByText('Resuming in 1s')).toBeOnTheScreen();
     expect(onScanNext).not.toHaveBeenCalled();
     await advanceSeconds(1);
     expect(onScanNext).toHaveBeenCalledTimes(1);
@@ -355,14 +360,14 @@ describe('ScanResultPanel: Valid auto-reset', () => {
     expect(onScanNext).not.toHaveBeenCalled();
 
     await setIsFocused(true);
-    expect(screen.getByText('Scanning again in 3…')).toBeOnTheScreen();
+    expect(screen.getByText('Resuming in 3s')).toBeOnTheScreen();
     await advanceSeconds(2);
     expect(onScanNext).not.toHaveBeenCalled();
     await advanceSeconds(1);
     expect(onScanNext).toHaveBeenCalledTimes(1);
   });
 
-  it('stops counting as soon as Emergency contact is pressed, before the blur arrives', async () => {
+  it('stops counting as soon as Emergency details is pressed, before the blur arrives', async () => {
     const onScanNext = jest.fn();
     await renderPanel({ onScanNext });
     await advanceSeconds(2);
@@ -464,7 +469,7 @@ describe('ScanResultPanel: feedback, activity and announcement', () => {
     });
     expect(announceForAccessibilitySpy).toHaveBeenCalledTimes(1);
     expect(announceForAccessibilitySpy).toHaveBeenCalledWith(
-      'Valid. Alex Morgan. Membership valid until 31 Dec 2027. Verified offline. Scanning again in 3 seconds.',
+      'Valid. Alex Morgan. Membership valid until 31 Dec 2027. Verified offline. Resuming in 3 seconds.',
     );
   });
 });

@@ -1,4 +1,4 @@
-import { Pressable, StyleSheet, Switch, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Switch, Text, useWindowDimensions, View } from 'react-native';
 
 import { useTheme } from '../theme/ThemeProvider';
 import { PRESSED_OPACITY, SPACING, TOUCH_TARGET, TYPOGRAPHY } from '../theme/tokens';
@@ -33,19 +33,40 @@ interface SwitchInfoRowProps extends InfoRowBaseProps {
 
 export type InfoRowProps = StaticInfoRowProps | PressableInfoRowProps | SwitchInfoRowProps;
 
+/**
+ * Above this Dynamic Type scale the value moves under the label, so each gets the full width and
+ * a label never breaks inside a word (DESIGN.md section 9: layouts reflow, stack, no truncation).
+ */
+export const INFO_ROW_STACKED_FONT_SCALE_THRESHOLD = 1.3;
+
 /** Leading icon, label, trailing value / chevron / switch. 44pt minimum height. */
 export function InfoRow(props: InfoRowProps) {
   const { label, value, leadingIconName, accessibilityHint, testID } = props;
   const { colors } = useTheme();
+  const { fontScale } = useWindowDimensions();
+  const isStacked = fontScale > INFO_ROW_STACKED_FONT_SCALE_THRESHOLD;
   const accessibilityLabel = value === undefined ? label : `${label}, ${value}`;
 
   const rowContent = (
     <>
       {leadingIconName && <Icon name={leadingIconName} size={22} color={colors.textPrimary} />}
-      <Text style={[styles.label, { color: colors.textPrimary }]}>{label}</Text>
-      {value !== undefined && (
-        <Text style={[styles.value, { color: colors.textSecondary }]}>{value}</Text>
-      )}
+      <View style={isStacked ? styles.stackedText : styles.inlineText}>
+        <Text
+          style={[isStacked ? styles.stackedLabel : styles.label, { color: colors.textPrimary }]}
+        >
+          {label}
+        </Text>
+        {value !== undefined && (
+          <Text
+            style={[
+              isStacked ? styles.stackedValue : styles.value,
+              { color: colors.textSecondary },
+            ]}
+          >
+            {value}
+          </Text>
+        )}
+      </View>
       {props.switchValue !== undefined && (
         <Switch
           value={props.switchValue}
@@ -115,14 +136,30 @@ const styles = StyleSheet.create({
     minHeight: TOUCH_TARGET.minimum,
     paddingVertical: SPACING.sm,
   },
+  inlineText: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SPACING.md,
+  },
+  stackedText: {
+    flex: 1,
+    gap: SPACING.xs,
+  },
   label: {
     ...TYPOGRAPHY.bodyStrong,
     flex: 1,
+  },
+  stackedLabel: {
+    ...TYPOGRAPHY.bodyStrong,
   },
   value: {
     ...TYPOGRAPHY.body,
     flexShrink: 1,
     textAlign: 'right',
+  },
+  stackedValue: {
+    ...TYPOGRAPHY.body,
   },
   pressed: {
     opacity: PRESSED_OPACITY,

@@ -1,0 +1,17 @@
+# Helper subflow: locks the unlocked app and keeps it locked. The lock screen prompts by itself and
+# the fake authenticator succeeds by default, so the next outcome is set to ${NEXT_OUTCOME}
+# (cancel or failure) first. Ends on the lock screen showing the retry message.
+appId: com.trailmonitortags.scanner.demo
+---
+- runFlow:
+    file: ../../_shared/deep-link.yaml
+    env:
+      LINK: 'debug/authenticator?next=${NEXT_OUTCOME}'
+- runFlow:
+    file: ../../_shared/deep-link.yaml
+    env:
+      LINK: 'debug/lock'
+- extendedWaitUntil:
+    visible: 'Couldn’t unlock. Tap Unlock to try again.'
+    timeout: 10000
+- runFlow: assert-locked-without-personal-data.yaml

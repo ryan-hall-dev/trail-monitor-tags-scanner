@@ -1,0 +1,83 @@
+# Scanning: offline fallback to the encrypted roster (plan Decisions "Scan fallback", "Status
+# mapping"; Test plan "Offline: fallback branches" and "the real-runtime hash check in Maestro").
+# An offline Valid proves the device's real expo-crypto SHA-256 of the QR text matches the
+# fixture's precomputed qrIdHash in the downloaded roster.
+appId: com.trailmonitortags.scanner.demo
+name: Scanning - offline fallback to the roster
+tags:
+  - scanning
+---
+- runFlow: ../_shared/launch-clean.yaml
+# Activation downloads the roster ("Roster ready").
+- runFlow: ../_shared/activate-demo-device.yaml
+- runFlow:
+    file: ../_shared/deep-link.yaml
+    env:
+      LINK: 'debug/scenario?offline=1'
+# The scenario also shows the app offline: the Scan header pill reads "Offline".
+- extendedWaitUntil:
+    visible: 'Offline'
+    timeout: 5000
+
+- runFlow:
+    file: subflows/scan-payload.yaml
+    env:
+      PAYLOAD: 'valid'
+- assertVisible:
+    id: 'scan-result-status'
+    text: 'Valid'
+- assertVisible: 'Zebedee Quillfeather'
+- assertVisible:
+    id: 'scan-result-offline-badge'
+    text: 'Offline\. Verified offline · synced \d{2}:\d{2}'
+- assertVisible:
+    id: 'scan-result-emergency-contact'
+- takeScreenshot: scanning-result-valid-offline-light
+- runFlow: subflows/dismiss-result.yaml
+
+# Other club: excluded from this club's roster → Unable to verify (unknown tag), no personal data.
+- runFlow:
+    file: subflows/scan-payload.yaml
+    env:
+      PAYLOAD: 'other_club'
+- assertVisible:
+    id: 'scan-result-status'
+    text: 'Unable to verify'
+- assertVisible: 'Tag not recognised'
+- runFlow: subflows/assert-no-personal-data.yaml
+- takeScreenshot: scanning-result-unable-other-club-offline-light
+- runFlow: subflows/dismiss-result.yaml
+
+# Unknown tag: not in the roster → Unable to verify (unknown tag).
+- runFlow:
+    file: subflows/scan-payload.yaml
+    env:
+      PAYLOAD: 'unknown'
+- assertVisible:
+    id: 'scan-result-status'
+    text: 'Unable to verify'
+- assertVisible: 'Tag not recognised'
+- runFlow: subflows/assert-no-personal-data.yaml
+- runFlow: subflows/dismiss-result.yaml
+
+# Cancelled: in the roster with an unrecognised status → Unable to verify (unrecognised status).
+- runFlow:
+    file: subflows/scan-payload.yaml
+    env:
+      PAYLOAD: 'cancelled'
+- assertVisible:
+    id: 'scan-result-status'
+    text: 'Unable to verify'
+- assertVisible: 'Unrecognised tag status'
+- runFlow: subflows/assert-no-personal-data.yaml
+- runFlow: subflows/dismiss-result.yaml
+- assertVisible: '4 scans today'
+
+# Back online: the header pill reads "Online" again.
+- runFlow:
+    file: ../_shared/deep-link.yaml
+    env:
+      LINK: 'debug/scenario?reset=1'
+- extendedWaitUntil:
+    visible: 'Online'
+    timeout: 5000

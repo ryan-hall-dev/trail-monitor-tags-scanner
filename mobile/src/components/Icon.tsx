@@ -3,6 +3,7 @@
 // or a removed glyph fails the typecheck instead of rendering a "?" box.
 import Ionicons from '@expo/vector-icons/Ionicons';
 import type { ComponentProps } from 'react';
+import { View } from 'react-native';
 
 type IoniconName = ComponentProps<typeof Ionicons>['name'];
 
@@ -13,6 +14,8 @@ export const ICON_NAMES = [
   'ban-outline',
   'help-outline',
   'warning-outline',
+  // Offline result badge (DESIGN.md "Result panel")
+  'cloud-offline-outline',
   // Tabs (DESIGN.md section 8)
   'scan-outline',
   'scan',
@@ -59,26 +62,50 @@ export interface IconProps {
   name: IconName;
   size: number;
   color: string;
-  /** Icons are decorative by default (a text label sits beside them). Set to announce the icon. */
+  /**
+   * Icons are decorative by default (a text label sits beside them) and then fully hidden from
+   * VoiceOver and the accessibility tree. Set to announce the icon as an image.
+   */
   accessibilityLabel?: string;
   testID?: string;
 }
 
 export function Icon({ name, size, color, accessibilityLabel, testID }: IconProps) {
-  const isDecorative = accessibilityLabel === undefined;
+  if (accessibilityLabel !== undefined) {
+    return (
+      <Ionicons
+        testID={testID}
+        name={name}
+        size={size}
+        color={color}
+        // Icon glyphs keep the size they are given; callers scale it with Dynamic Type if needed.
+        allowFontScaling={false}
+        accessible
+        accessibilityLabel={accessibilityLabel}
+        accessibilityRole="image"
+      />
+    );
+  }
+  // The glyph is a Text, and iOS does not reliably hide a Text from the accessibility tree (it
+  // surfaced as a separate element with the glyph as its label). A hidden wrapper View hides it
+  // and everything inside; collapsable={false} stops Fabric from flattening the wrapper away.
   return (
-    <Ionicons
-      testID={testID}
-      name={name}
-      size={size}
-      color={color}
-      // Icon glyphs keep their designed size; the text beside them carries Dynamic Type.
-      allowFontScaling={false}
-      accessible={!isDecorative}
-      accessibilityLabel={accessibilityLabel}
-      accessibilityRole={isDecorative ? undefined : 'image'}
-      accessibilityElementsHidden={isDecorative}
-      importantForAccessibility={isDecorative ? 'no-hide-descendants' : 'yes'}
-    />
+    <View
+      collapsable={false}
+      accessible={false}
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+    >
+      <Ionicons
+        testID={testID}
+        name={name}
+        size={size}
+        color={color}
+        allowFontScaling={false}
+        accessible={false}
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+      />
+    </View>
   );
 }

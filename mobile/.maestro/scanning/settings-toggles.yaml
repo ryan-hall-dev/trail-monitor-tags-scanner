@@ -1,0 +1,93 @@
+# Scanning: Settings preferences (plan Decisions "Sound": sound and haptics have toggles (Q18);
+# keep-awake toggle (Q17); Appearance System/Light/Dark (Q37)) persist across a relaunch, and the
+# manual "Sync now" refreshes the roster.
+appId: com.trailmonitortags.scanner.demo
+name: Scanning - settings toggles, appearance and sync
+tags:
+  - scanning
+---
+- runFlow: ../_shared/launch-clean.yaml
+- runFlow: ../_shared/activate-demo-device.yaml
+- tapOn: 'Settings'
+- extendedWaitUntil:
+    visible: 'Sync now'
+    timeout: 10000
+
+# Defaults: sounds on, vibration on, keep awake off.
+- assertVisible:
+    text: 'Scan sounds'
+    checked: true
+- assertVisible:
+    text: 'Vibration'
+    checked: true
+- assertVisible:
+    text: 'Keep screen awake'
+    checked: false
+- takeScreenshot: scanning-settings-light
+- tapOn: 'Scan sounds'
+- tapOn: 'Vibration'
+- tapOn: 'Keep screen awake'
+- assertVisible:
+    text: 'Scan sounds'
+    checked: false
+- assertVisible:
+    text: 'Vibration'
+    checked: false
+- assertVisible:
+    text: 'Keep screen awake'
+    checked: true
+
+# Manual sync.
+- tapOn: 'Sync now'
+- extendedWaitUntil:
+    visible: 'Roster, Synced \d{2}:\d{2}'
+    timeout: 15000
+- assertVisible: 'Valid until, Tomorrow \d{2}:\d{2}'
+- assertNotVisible: 'Sync didn’t finish.*'
+
+# Appearance → Dark.
+- tapOn: 'Appearance, System'
+- tapOn: 'Dark'
+- extendedWaitUntil:
+    visible: 'Appearance, Dark'
+    timeout: 5000
+- takeScreenshot: scanning-settings-dark-override
+
+# Relaunch WITHOUT clearing state: the cold start locks, the fake authenticator (default success)
+# unlocks, and every preference is still as set.
+- launchApp:
+    stopApp: true
+- extendedWaitUntil:
+    visible:
+      id: 'scanner-content'
+    timeout: 20000
+- takeScreenshot: scanning-scan-tab-dark-override
+- tapOn: 'Settings'
+- extendedWaitUntil:
+    visible: 'Appearance, Dark'
+    timeout: 10000
+- assertVisible:
+    text: 'Scan sounds'
+    checked: false
+- assertVisible:
+    text: 'Vibration'
+    checked: false
+- assertVisible:
+    text: 'Keep screen awake'
+    checked: true
+
+# Back to System and the defaults.
+- tapOn: 'Appearance, Dark'
+- tapOn: 'System'
+- extendedWaitUntil:
+    visible: 'Appearance, System'
+    timeout: 5000
+- tapOn: 'Scan sounds'
+- tapOn: 'Vibration'
+- tapOn: 'Keep screen awake'
+- assertVisible:
+    text: 'Scan sounds'
+    checked: true
+- assertVisible:
+    text: 'Keep screen awake'
+    checked: false

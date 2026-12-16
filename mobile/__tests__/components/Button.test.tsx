@@ -1,12 +1,26 @@
 import { fireEvent, screen } from '@testing-library/react-native';
 
 import { Button } from '../../src/components';
+import { BUTTON_ICON_BASE_SIZE } from '../../src/components/Button';
 import { hydrateAppSettingsFromStorage } from '../../src/settings/settingsStore';
 import { SEMANTIC_COLORS } from '../../src/theme/tokens';
 import { COLOR_SCHEMES, renderWithTheme } from './renderWithTheme';
 
+const mockUseWindowDimensions = jest.fn();
+jest.mock('react-native/Libraries/Utilities/useWindowDimensions', () => ({
+  __esModule: true,
+  default: () => mockUseWindowDimensions(),
+}));
+
+function setFontScale(fontScale: number) {
+  mockUseWindowDimensions.mockReturnValue({ width: 390, height: 844, scale: 3, fontScale });
+}
+
 describe('Button', () => {
-  beforeEach(() => hydrateAppSettingsFromStorage());
+  beforeEach(() => {
+    hydrateAppSettingsFromStorage();
+    setFontScale(1);
+  });
 
   it.each(COLOR_SCHEMES)('renders a primary button with accent colours in %s', async (scheme) => {
     await renderWithTheme(<Button label="Scan next" onPress={jest.fn()} />, scheme);
@@ -92,5 +106,20 @@ describe('Button', () => {
     );
     expect(screen.getByRole('button', { name: 'Sync now' })).toBeOnTheScreen();
     expect(screen.queryByRole('image')).toBeNull();
+  });
+
+  it.each([
+    [1, BUTTON_ICON_BASE_SIZE],
+    [1.5, 30],
+    [2.35, 47],
+  ])('scales the leading icon with the font scale (%p → %ppt)', async (fontScale, iconSize) => {
+    setFontScale(fontScale);
+    await renderWithTheme(
+      <Button label="Scan next" leadingIconName="scan-outline" onPress={jest.fn()} testID="next" />,
+      'light',
+    );
+    expect(screen.getByTestId('next-icon', { includeHiddenElements: true })).toHaveStyle({
+      fontSize: iconSize,
+    });
   });
 });

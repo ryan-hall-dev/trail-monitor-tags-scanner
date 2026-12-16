@@ -1,5 +1,6 @@
 // DEMO ONLY (plan Phase 5): applies the demo control deep links (parseDemoControlDeepLink.ts) so
 // Maestro can flip the fake backend and fake authenticator, or lock the app, from outside it.
+// `offline=1` also shows the app as offline (held until `offline=0` or `reset=1`).
 // Reach this module only through the demo-gated inline require in app/+native-intent.tsx (via
 // demoDebugScanDeepLink.ts), never at top level. The fakes are loaded the same way.
 //
@@ -10,7 +11,7 @@
 import { logger } from '../../logging/logger';
 import type { AuthenticationOutcome } from '../../session/reauth';
 import { refreshDevicePasscodeStatus } from '../../session/reauth';
-import { getSessionState } from '../../session/sessionStore';
+import { getSessionState, sessionStore } from '../../session/sessionStore';
 import type { ParsedDeepLink } from '../scanner/deepLinkPath';
 import {
   parseDemoControlDeepLink,
@@ -40,6 +41,25 @@ function assertDemoBuild(): void {
   }
 }
 
+// While the fake backend is offline the app must look offline too (Scan header pill, Settings
+// "Connection"), but those read the OS network state, which stays online in the Simulator. This
+// guard holds `isOnline` false until the scenario goes back online: it reverts any network event
+// (the roster sync listener) that sets it true in between. Demo builds only (this module is).
+let stopHoldingAppOffline: (() => void) | null = null;
+
+function holdAppOffline(): void {
+  stopHoldingAppOffline ??= sessionStore.subscribe((sessionState) => {
+    if (sessionState.isOnline) sessionState.setOnline(false);
+  });
+  getSessionState().setOnline(false);
+}
+
+function releaseAppOffline(): void {
+  stopHoldingAppOffline?.();
+  stopHoldingAppOffline = null;
+  getSessionState().setOnline(true);
+}
+
 function applyScenarioCommand(command: Extract<DemoControlCommand, { kind: 'scenario' }>): void {
   assertDemoBuild();
   type FakeApiClientModule = typeof import('../../api/fake/FakeApiClient');
@@ -47,6 +67,9 @@ function applyScenarioCommand(command: Extract<DemoControlCommand, { kind: 'scen
   const fakeApiClientModule = require('../../api/fake/FakeApiClient') as FakeApiClientModule;
   if (command.shouldResetScenarioFirst) fakeApiClientModule.resetFakeApiScenario();
   fakeApiClientModule.updateFakeApiScenario(command.fakeApiScenarioChanges);
+  const { isNetworkOffline } = command.fakeApiScenarioChanges;
+  if (isNetworkOffline === true) holdAppOffline();
+  else if (isNetworkOffline === false || command.shouldResetScenarioFirst) releaseAppOffline();
 }
 
 function applyAuthenticatorCommand(
@@ -54,8 +77,8 @@ function applyAuthenticatorCommand(
 ): void {
   assertDemoBuild();
   type FakeDeviceAuthenticatorModule = typeof import('../../session/fake/FakeDeviceAuthenticator');
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
   const fakeAuthenticatorModule =
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
     require('../../session/fake/FakeDeviceAuthenticator') as FakeDeviceAuthenticatorModule;
   fakeAuthenticatorModule.updateFakeDeviceAuthenticatorScenario({
     ...(command.isDevicePasscodeSet !== undefined && {

@@ -50,7 +50,7 @@ Each status has `fg` (icon, title, text on canvas) and `tint` (icon disc/backgro
 Hues are sampled from `result-statuses.png`/`history.png`; light-mode fg shades were darkened for AA (see section 9). Revoked-device and Deactivate use `danger`.
 
 ## 5. Typography
-Dynamic Type enabled everywhere (`allowFontScaling`, no fixed heights on text containers; cap `maxFontSizeMultiplier` at 2 only on the header and tab bar).
+Dynamic Type enabled everywhere (`allowFontScaling`, no fixed heights on text containers; cap `maxFontSizeMultiplier` at 2 only on the header and tab bar, and at 1.5 on the Emergency title so "Emergency" never breaks inside the word).
 
 | Token | Size/line | Weight | Use |
 |---|---|---|---|
@@ -70,12 +70,12 @@ Dynamic Type enabled everywhere (`allowFontScaling`, no fixed heights on text co
 - Minimum touch target 44x44pt; primary controls 48pt tall (brand control min).
 
 ## 7. Components (`mobile/src/components/`, each with a test)
-- **Button**: variants `primary` (accent bg, onAccent label), `secondary` (outlined), `destructive` (danger outline). 48pt min, radius 12, optional leading icon, loading and disabled states, `accessibilityRole="button"`.
+- **Button**: variants `primary` (accent bg, onAccent label), `secondary` (outlined), `destructive` (danger outline). 48pt min, radius 12, optional leading icon (20pt, scaled with the Dynamic Type font scale), loading and disabled states, `accessibilityRole="button"`.
 - **Card**: surface, 1pt border, radius 16, padding 16. Groups rows with hairline dividers.
 - **ScreenHeader**: Forest band, logo, club name (optional), safe-area aware. Screen title sits below on `background`.
 - **StatusBadge**: icon disc (tint) + fg icon + label; sizes `large` (result panel, 96pt disc) and `small` (history row, 24pt). Takes `ScanStatus`; label always rendered with the icon. `accessibilityLabel` = status label.
 - **ConnectivityPill**: dot + "Online"/"Offline" and "Synced HH:mm" with a sync button (manual sync). Offline uses the warning icon, not only a colour change. Pill is outlined on the header (mockup scanner).
-- **InfoRow**: leading icon, label, trailing value/chevron/switch. 44pt min row height; whole row is the touch target.
+- **InfoRow**: leading icon, label, trailing value/chevron/switch. 44pt min row height; whole row is the touch target. Above font scale 1.3 the value stacks under the label (full width, so words never break).
 - **PrivacyCover**: full-screen opaque `background` + logo, shown on app inactive/background and while locked; hides all rider data and the camera.
 
 ## 8. Screens and mockups
@@ -107,19 +107,20 @@ Layout top to bottom: header, large StatusBadge, status label in `resultTitle` (
 - **Expired / Revoked / Unable to verify / Invalid QR**: stay until dismissed with **Scan next**.
 - **ICE button**: shown on valid/expired/revoked only when an emergency contact exists; otherwise hidden. Never shown on unable_to_verify or invalid_qr.
 - **Never show personal data** (name, club details, phone) on unable_to_verify or invalid_qr; show only the reason (e.g. "Offline roster expired", "This code is not a Trail Monitor Tags tag").
-- **Offline results** show an "Offline, synced HH:mm" badge (icon + text) under the detail line.
+- **Offline results** show an "Offline, synced HH:mm" badge (`cloud-offline-outline` icon + text) under the detail line.
+- The brand header (club name, connectivity pill) stays above the panel; the panel fills the area below it, never the status bar.
 
 ### Emergency screen
 Rider name + club, primary contact card (overline "PRIMARY CONTACT", name, phone, full-width **Call <first name>** primary button launching `tel:`), **Back to result**. Re-opening from History requires re-authentication first.
 
 ### History
-Header "History / Today, this device". Stats card: total scans, unique riders, per-status counts using small StatusBadge. "Recent scans" list: StatusBadge, name (or "Unknown tag"), status label, time, chevron to ICE (after re-auth) where permitted. Cleared at local midnight. Empty state: "No scans yet today".
+Header "History / Today, this device". Stats card: total scans, unique riders, per-status counts using small StatusBadge. "Recent scans" list: StatusBadge, name (or "Unknown tag"), status label, time, chevron to ICE (after re-auth) where permitted. A failed re-auth shows a dismissible alert banner over the top of the list (rows do not move). Cleared at local midnight. Empty state: "No scans yet today".
 
 ### Settings
-Grouped cards of InfoRows: Club and Device information; Roster (synced time, **Sync now**); Scan sounds, Vibration, Keep screen awake (switches); Appearance (System/Light/Dark); About. Bottom: **Deactivate device** (destructive, confirm dialog, local wipe only).
+Grouped cards of InfoRows: Club and Device information; Roster (synced time, **Sync now**); Scan sounds, Vibration, Keep screen awake (switches); Appearance (System/Light/Dark); About. Bottom: **Deactivate this device** (destructive, `power-outline` icon, confirm dialog, local wipe only); a failed re-auth shows its inline message directly above the button, scrolled into view.
 
 ### Activation, Lock, Revoked
-Centred icon disc (accent tint), title, supporting copy, one primary button. Activation code field is uppercase, never wiped on error; errors show inline text with an icon. Lock: Face ID icon + **Unlock**. Revoked: danger shield icon, "Access revoked", **Enter new code**.
+Forest header band (logo only, never a club name), centred icon disc (accent tint), title, supporting copy, one primary button. Activation code field is uppercase with a muted `textSecondary` placeholder, never wiped on error; errors show inline text with an icon. "Device activated" shows "Your club's details download in the next step." instead of a club subtitle (the club arrives with the first sync). Lock: padlock icon (Ionicons has no Face ID glyph) + **Unlock**, and no club name (no personal data before unlock, Q7). Revoked: danger `shield-outline` icon (no slashed shield in the icon set), "Access revoked", **Enter new activation code**.
 
 ## 9. Accessibility
 - WCAG AA: text 4.5:1, large text (>=24pt, or >=18.66pt bold) and icons/UI 3:1. Ratios below computed with the WCAG relative-luminance formula.

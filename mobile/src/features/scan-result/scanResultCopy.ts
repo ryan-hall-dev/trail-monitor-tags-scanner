@@ -118,7 +118,7 @@ export function describePreviouslyScanned(previouslyScannedAt: string): string {
 }
 
 export function describeAutoResetCountdown(secondsRemaining: number): string {
-  return `Scanning again in ${secondsRemaining}…`;
+  return `Resuming in ${secondsRemaining}s`;
 }
 
 /** VoiceOver announcement: "<Status>. <Rider name>. <detail>." Rider name only where allowed. */
@@ -133,7 +133,7 @@ export function buildResultAnnouncement(scanResult: ScanResult): string {
     announcementParts.push(getNoPersonalDataExplanation(scanResult).title);
   }
   if (scanResult.status === 'valid') {
-    announcementParts.push(`Scanning again in ${VALID_AUTO_RESET_SECONDS} seconds`);
+    announcementParts.push(`Resuming in ${VALID_AUTO_RESET_SECONDS} seconds`);
   }
   return `${announcementParts.join('. ')}.`;
 }

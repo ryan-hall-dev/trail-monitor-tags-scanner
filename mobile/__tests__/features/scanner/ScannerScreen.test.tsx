@@ -1,7 +1,7 @@
 // The Scan screen: exactly the 7 elements, camera states, torch, keep-awake and the scan pipeline
 // (duplicate filter → recordAppActivity → verifyScan → result panel), incl. its error handling.
 // The result panel (task 4b.2b) is replaced by a stand-in exposing its callbacks.
-import { act, fireEvent, screen } from '@testing-library/react-native';
+import { act, fireEvent, screen, within } from '@testing-library/react-native';
 import { CameraView } from 'expo-camera';
 import { useKeepAwake } from 'expo-keep-awake';
 import type { ReactElement } from 'react';
@@ -454,6 +454,21 @@ describe('ScannerScreen scan flow', () => {
     await fireEvent.press(screen.getByRole('button', { name: 'Scan next' }));
     expect(screen.getByTestId(SCANNER_CONTENT_TEST_ID)).toBeOnTheScreen();
     expect(screen.getByRole('switch', { name: 'Torch' })).toBeOnTheScreen();
+  });
+
+  it('keeps the brand header and connectivity pill above the result, outside the overlay', async () => {
+    await renderScanner();
+    await scanCode(TAG_PAYLOAD);
+
+    const resultOverlay = screen.getByTestId(SCAN_RESULT_OVERLAY_TEST_ID);
+    expect(within(resultOverlay).getByText('Result valid history-row-1')).toBeOnTheScreen();
+    // Still visible and reachable (not hidden with the scanner), and not covered by the overlay.
+    expect(screen.getByLabelText('Trail Monitor Tags')).toBeOnTheScreen();
+    expect(screen.getByText(CLUB_NAME)).toBeOnTheScreen();
+    expect(screen.getByLabelText('Online')).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Sync now. Synced 09:40' })).toBeOnTheScreen();
+    expect(within(resultOverlay).queryByText(CLUB_NAME)).toBeNull();
+    expect(within(resultOverlay).queryByLabelText('Online')).toBeNull();
   });
 
   it('shows the result full-screen and resumes scanning on Scan next', async () => {

@@ -1,0 +1,14 @@
+# Helper subflow: on the Settings tab, taps "Deactivate this device" and checks the confirmation
+# alert shows the exact warning (src/features/settings/useDeviceDeactivation.ts).
+appId: com.trailmonitortags.scanner.demo
+---
+- scrollUntilVisible:
+    element: 'Deactivate this device'
+    direction: DOWN
+- tapOn: 'Deactivate this device'
+- extendedWaitUntil:
+    visible: 'Deactivate this device\?'
+    timeout: 10000
+- assertVisible: 'This removes the roster and today’s history from this phone. The device stays registered until a Platform admin revokes it.'
+- assertVisible: 'Cancel'
+- assertVisible: 'Deactivate'

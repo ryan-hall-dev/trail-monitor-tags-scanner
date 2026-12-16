@@ -1,0 +1,67 @@
+# Revocation wipe. The fake backend revokes the device; the next authenticated call (Settings →
+# Sync now) gets a 401, the app wipes the token, UUID, database and key and shows Access revoked
+# with no personal data. The revoked notice is persisted (src/session/deviceSession.ts), so a
+# relaunch still shows Access revoked until the user acknowledges it; after "Enter new activation
+# code" a relaunch shows Activation (nothing activated remains). Re-activating starts with an
+# empty history.
+appId: com.trailmonitortags.scanner.demo
+name: Security - revoked device is wiped
+tags:
+  - onboarding-security
+---
+- runFlow: ../_shared/launch-clean.yaml
+- runFlow: ../_shared/activate-demo-device.yaml
+- runFlow: _helpers/record-one-valid-scan.yaml
+- tapOn: 'Settings'
+- extendedWaitUntil:
+    visible: 'Sync now'
+    timeout: 10000
+- assertVisible: 'Device status, Active'
+- runFlow:
+    file: ../_shared/deep-link.yaml
+    env:
+      LINK: 'debug/scenario?revoked=1'
+- tapOn: 'Sync now'
+- extendedWaitUntil:
+    visible:
+      id: 'revoked-screen'
+    timeout: 15000
+- assertVisible: 'Access revoked'
+- assertVisible: 'This device’s access was removed by a Platform admin. Local data has been deleted.'
+- assertVisible: 'Ask your club organiser for a new activation code.'
+- assertNotVisible: '.*Demo Valley Riders.*'
+- assertNotVisible: '.*0d3e0000.*'
+- runFlow: _helpers/assert-no-rider-data.yaml
+- takeScreenshot: onboarding-security-access-revoked
+# Relaunch before acknowledging: the persisted notice keeps Access revoked (no lock, no tabs).
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: 'revoked-screen'
+    timeout: 20000
+- assertNotVisible:
+    id: 'lock-screen'
+- tapOn: 'Enter new activation code'
+- extendedWaitUntil:
+    visible:
+      id: 'activation-code-input'
+    timeout: 10000
+- assertVisible: 'Activate this device'
+# Relaunch after acknowledging: nothing activated remains, so Activation again.
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: 'activation-code-input'
+    timeout: 20000
+- assertNotVisible:
+    id: 'revoked-screen'
+# The relaunch reset the in-memory fake scenario already; reset explicitly anyway so the backend
+# accepts the device again regardless.
+- runFlow:
+    file: ../_shared/deep-link.yaml
+    env:
+      LINK: 'debug/scenario?reset=1'
+- runFlow: ../_shared/activate-demo-device.yaml
+- assertVisible: '0 scans today'
+- runFlow: _helpers/assert-history-empty.yaml
+- takeScreenshot: onboarding-security-history-empty-after-revoke

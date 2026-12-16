@@ -1,0 +1,71 @@
+# Deep links are blocked while the app is not activated or locked (plan Decisions "Route gating"):
+# debug/scan is rejected (not queued: History stays empty after unlocking) and the emergency route
+# is unreachable (Stack.Protected), so the Activation / lock screen stays and nothing leaks.
+appId: com.trailmonitortags.scanner.demo
+name: Security - deep links blocked while not activated or locked
+tags:
+  - onboarding-security
+---
+# 1. Not activated.
+- runFlow: ../_shared/launch-clean.yaml
+- extendedWaitUntil:
+    visible:
+      id: 'activation-code-input'
+    timeout: 20000
+- runFlow:
+    file: ../_shared/deep-link.yaml
+    env:
+      LINK: 'debug/scan?payload=valid'
+- assertVisible:
+    id: 'activation-code-input'
+- assertNotVisible:
+    id: 'scan-result-overlay'
+- runFlow:
+    file: ../_shared/deep-link.yaml
+    env:
+      LINK: 'emergency/someid'
+- assertVisible:
+    id: 'activation-code-input'
+- assertNotVisible:
+    id: 'emergency-back'
+- assertNotVisible:
+    id: 'emergency-unavailable'
+- assertNotVisible: 'Emergency details'
+- runFlow: _helpers/assert-no-rider-data.yaml
+# 2. Activated and locked.
+- runFlow: ../_shared/activate-demo-device.yaml
+- runFlow:
+    file: _helpers/lock-with-failing-prompt.yaml
+    env:
+      NEXT_OUTCOME: 'cancel'
+- runFlow:
+    file: ../_shared/deep-link.yaml
+    env:
+      LINK: 'debug/scan?payload=valid'
+- runFlow: _helpers/assert-locked-without-personal-data.yaml
+- assertNotVisible:
+    id: 'scan-result-overlay'
+- runFlow:
+    file: ../_shared/deep-link.yaml
+    env:
+      LINK: 'emergency/someid'
+- runFlow: _helpers/assert-locked-without-personal-data.yaml
+- assertNotVisible:
+    id: 'emergency-back'
+- assertNotVisible:
+    id: 'emergency-unavailable'
+- takeScreenshot: onboarding-security-locked-after-deep-links
+# Unlock: the rejected scan was not queued, so nothing was recorded.
+- runFlow:
+    file: ../_shared/deep-link.yaml
+    env:
+      LINK: 'debug/authenticator?next=success'
+- tapOn: 'Unlock'
+- extendedWaitUntil:
+    visible:
+      id: 'scanner-content'
+    timeout: 10000
+- assertNotVisible:
+    id: 'scan-result-overlay'
+- assertVisible: '0 scans today'
+- runFlow: _helpers/assert-history-empty.yaml

@@ -1,0 +1,30 @@
+# Scanning: the Valid panel counts down from 3 and returns to the scanner by itself (DESIGN.md
+# "Result panel"); the scan is stored, so today's count goes up.
+appId: com.trailmonitortags.scanner.demo
+name: Scanning - Valid auto-resets after 3 s
+tags:
+  - scanning
+---
+- runFlow: ../_shared/launch-clean.yaml
+- runFlow: ../_shared/activate-demo-device.yaml
+- assertVisible: '0 scans today'
+- runFlow:
+    file: subflows/scan-payload.yaml
+    env:
+      PAYLOAD: 'valid'
+# The countdown is visible and ticking (3 → 2 → 1). No touches here: touching the panel pauses it.
+- assertVisible:
+    id: 'scan-result-auto-reset'
+- assertVisible: 'Resuming in [23]s'
+- takeScreenshot: scanning-valid-countdown-light
+- extendedWaitUntil:
+    visible: 'Resuming in 1s'
+    timeout: 4000
+# ...then the scanner comes back with no tap.
+- extendedWaitUntil:
+    notVisible:
+      id: 'scan-result-panel'
+    timeout: 5000
+- assertVisible:
+    id: 'today-scan-count'
+- assertVisible: '1 scan today'

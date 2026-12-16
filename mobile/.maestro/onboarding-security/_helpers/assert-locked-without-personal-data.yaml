@@ -1,0 +1,15 @@
+# Helper subflow: the lock screen is showing and nothing behind it leaks: no club name, no rider
+# data, no tabs (Stack.Protected removes them while locked).
+appId: com.trailmonitortags.scanner.demo
+---
+- extendedWaitUntil:
+    visible:
+      id: 'lock-screen'
+    timeout: 10000
+- assertVisible: 'Trail Monitor Tags is locked'
+- assertVisible: 'Use Face ID or your device passcode to continue.'
+- assertNotVisible: '.*Demo Valley Riders.*'
+- assertNotVisible:
+    id: 'scanner-content'
+- assertNotVisible: '.*scans? today.*'
+- runFlow: assert-no-rider-data.yaml

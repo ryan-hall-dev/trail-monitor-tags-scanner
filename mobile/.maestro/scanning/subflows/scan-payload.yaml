@@ -1,0 +1,17 @@
+# Scanning helper: feeds one demo payload into the scan pipeline (debug/scan deep link) and waits
+# for the result overlay. Pass PAYLOAD (a fixture key: valid, valid_no_contact, expired, revoked,
+# cancelled, other_club, unknown, invalid). The Valid panel auto-resets after 3 s, so callers assert
+# right after this returns.
+#
+#   - runFlow:
+#       file: subflows/scan-payload.yaml
+#       env:
+#         PAYLOAD: 'expired'
+appId: com.trailmonitortags.scanner.demo
+---
+- openLink:
+    link: 'trailmonitortags-demo://debug/scan?payload=${PAYLOAD}'
+- extendedWaitUntil:
+    visible:
+      id: 'scan-result-panel'
+    timeout: 10000

@@ -1,0 +1,129 @@
+# Scanning: every scan status through the debug/scan deep link (plan Decisions "Status mapping",
+# "ICE button (Q6)"; Test plan "Permissions: club isolation"). Online lookups against the fake API.
+appId: com.trailmonitortags.scanner.demo
+name: Scanning - status panels for every fixture
+tags:
+  - scanning
+---
+- runFlow: ../_shared/launch-clean.yaml
+- runFlow: ../_shared/activate-demo-device.yaml
+- assertVisible: '0 scans today'
+- takeScreenshot: scanning-scan-tab-light
+
+# Valid with a contact: rider + club + Emergency contact + countdown. Assert at once (3 s reset).
+- runFlow:
+    file: subflows/scan-payload.yaml
+    env:
+      PAYLOAD: 'valid'
+- assertVisible:
+    id: 'scan-result-status'
+    text: 'Valid'
+- assertVisible: 'Zebedee Quillfeather'
+- assertVisible: 'Demo Valley Riders'
+- assertVisible:
+    id: 'scan-result-emergency-contact'
+- assertVisible:
+    id: 'scan-result-auto-reset'
+- takeScreenshot: scanning-result-valid-light
+- runFlow: subflows/dismiss-result.yaml
+
+# Valid without a contact: no ICE button.
+- runFlow:
+    file: subflows/scan-payload.yaml
+    env:
+      PAYLOAD: 'valid_no_contact'
+- assertVisible:
+    id: 'scan-result-status'
+    text: 'Valid'
+- assertVisible: 'Ottoline Brackenridge'
+- assertNotVisible:
+    id: 'scan-result-emergency-contact'
+- takeScreenshot: scanning-result-valid-no-contact-light
+- runFlow: subflows/dismiss-result.yaml
+
+# Expired: details + ICE (Q6); stays until Scan next.
+- runFlow:
+    file: subflows/scan-payload.yaml
+    env:
+      PAYLOAD: 'expired'
+- assertVisible:
+    id: 'scan-result-status'
+    text: 'Expired'
+- assertVisible: 'Barnaby Fernsworth'
+- assertVisible: 'Demo Valley Riders'
+- assertVisible:
+    id: 'scan-result-emergency-contact'
+- assertNotVisible:
+    id: 'scan-result-auto-reset'
+- takeScreenshot: scanning-result-expired-light
+- runFlow: subflows/dismiss-result.yaml
+
+# Revoked: details + "Tag revoked" + ICE (Q6).
+- runFlow:
+    file: subflows/scan-payload.yaml
+    env:
+      PAYLOAD: 'revoked'
+- assertVisible:
+    id: 'scan-result-status'
+    text: 'Revoked'
+- assertVisible: 'Imogen Stonecrop'
+- assertVisible: 'Tag revoked'
+- assertVisible:
+    id: 'scan-result-emergency-contact'
+- takeScreenshot: scanning-result-revoked-light
+- runFlow: subflows/dismiss-result.yaml
+
+# Cancelled (unrecognised backend status): Unable to verify, fails safe, no personal data.
+- runFlow:
+    file: subflows/scan-payload.yaml
+    env:
+      PAYLOAD: 'cancelled'
+- assertVisible:
+    id: 'scan-result-status'
+    text: 'Unable to verify'
+- assertVisible: 'Unrecognised tag status'
+- runFlow: subflows/assert-no-personal-data.yaml
+- takeScreenshot: scanning-result-unable-unrecognised-light
+- runFlow: subflows/dismiss-result.yaml
+
+# Other club: the lookup 404s, so Unable to verify (unknown tag), no personal data.
+- runFlow:
+    file: subflows/scan-payload.yaml
+    env:
+      PAYLOAD: 'other_club'
+- assertVisible:
+    id: 'scan-result-status'
+    text: 'Unable to verify'
+- assertVisible: 'Tag not recognised'
+- runFlow: subflows/assert-no-personal-data.yaml
+- takeScreenshot: scanning-result-unable-other-club-light
+- runFlow: subflows/dismiss-result.yaml
+
+# Unknown tag: Unable to verify (unknown tag).
+- runFlow:
+    file: subflows/scan-payload.yaml
+    env:
+      PAYLOAD: 'unknown'
+- assertVisible:
+    id: 'scan-result-status'
+    text: 'Unable to verify'
+- assertVisible: 'Tag not recognised'
+- runFlow: subflows/assert-no-personal-data.yaml
+- takeScreenshot: scanning-result-unable-unknown-light
+- runFlow: subflows/dismiss-result.yaml
+
+# Not a 64-hex payload: Invalid QR.
+- runFlow:
+    file: subflows/scan-payload.yaml
+    env:
+      PAYLOAD: 'invalid'
+- assertVisible:
+    id: 'scan-result-status'
+    text: 'Invalid QR'
+- assertVisible: 'This isn’t a Trail Monitor Tags code'
+- runFlow: subflows/assert-no-personal-data.yaml
+- takeScreenshot: scanning-result-invalid-light
+- runFlow: subflows/dismiss-result.yaml
+
+# Every scan above was stored: 8 different payloads, none filtered as duplicates.
+- assertVisible: '8 scans today'

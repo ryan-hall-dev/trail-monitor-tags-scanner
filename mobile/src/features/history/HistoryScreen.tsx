@@ -1,17 +1,26 @@
 // History tab (DESIGN.md "History", plan task 4b.3): today's stats and scans on this device, newest
 // first. Opening a row's emergency contact always asks for re-authentication first (plan "Lock
-// (Q9)"); a failed or cancelled prompt keeps the user here (fail closed).
+// (Q9)"); a failed or cancelled prompt keeps the user here (fail closed) and shows a
+// dismissible alert banner over the top of the list (it does not shift the rows).
 import { router } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
-import { ActivityIndicator, FlatList, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Button } from '../../components/Button';
+import { Icon } from '../../components/Icon';
 import { ScreenHeader } from '../../components/ScreenHeader';
 import type { HistoryEntry } from '../../domain/types';
 import { requestReauthentication } from '../../session/reauth';
 import { selectClubName, useSessionStore } from '../../session/sessionStore';
 import { useTheme } from '../../theme/ThemeProvider';
-import { SPACING, TYPOGRAPHY } from '../../theme/tokens';
+import {
+  BORDER_WIDTH,
+  PRESSED_OPACITY,
+  RADIUS,
+  SPACING,
+  TOUCH_TARGET,
+  TYPOGRAPHY,
+} from '../../theme/tokens';
 import { HistoryScanRow } from './HistoryScanRow';
 import { HistoryStatsCard } from './HistoryStatsCard';
 import { useTodayHistory, type TodayHistoryState } from './useTodayHistory';
@@ -21,6 +30,35 @@ export const NO_SCANS_TODAY_TEXT = 'No scans yet today';
 export const HISTORY_LOAD_FAILED_TEXT = 'History could not be loaded.';
 export const REAUTHENTICATION_FAILED_TEXT =
   'Not authenticated. Authenticate to view the emergency contact.';
+export const REAUTHENTICATION_FAILED_BANNER_TEST_ID = 'history-reauth-failed';
+
+// Floats over the top of the list area so the rows do not move under the user's finger.
+function ReauthenticationFailedBanner({ onDismiss }: { onDismiss: () => void }) {
+  const { colors } = useTheme();
+  return (
+    <View
+      testID={REAUTHENTICATION_FAILED_BANNER_TEST_ID}
+      style={[styles.banner, { backgroundColor: colors.surface, borderColor: colors.border }]}
+    >
+      <Icon name="alert-circle-outline" size={22} color={colors.textPrimary} />
+      <Text
+        accessibilityRole="alert"
+        accessibilityLiveRegion="polite"
+        style={[styles.bannerText, { color: colors.textPrimary }]}
+      >
+        {REAUTHENTICATION_FAILED_TEXT}
+      </Text>
+      <Pressable
+        onPress={onDismiss}
+        accessibilityRole="button"
+        accessibilityLabel="Dismiss"
+        style={({ pressed }) => [styles.bannerDismiss, pressed && styles.pressed]}
+      >
+        <Icon name="close" size={22} color={colors.textSecondary} />
+      </Pressable>
+    </View>
+  );
+}
 
 function HistoryListEmptyContent({
   historyState,
@@ -109,33 +147,29 @@ export function HistoryScreen() {
           Recent scans
         </Text>
       )}
-      {hasReauthenticationFailed && (
-        <Text
-          accessibilityRole="alert"
-          accessibilityLiveRegion="polite"
-          style={[styles.messageText, { color: colors.textPrimary }]}
-        >
-          {REAUTHENTICATION_FAILED_TEXT}
-        </Text>
-      )}
     </View>
   );
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
       <ScreenHeader clubName={clubName} />
-      <FlatList
-        testID="history-list"
-        data={entries}
-        keyExtractor={(entry) => entry.id}
-        renderItem={renderHistoryRow}
-        extraData={isOpeningEmergencyContact}
-        ListHeaderComponent={listHeader}
-        ListEmptyComponent={
-          <HistoryListEmptyContent historyState={historyState} onRetry={retryLoad} />
-        }
-        contentContainerStyle={styles.listContent}
-      />
+      <View style={styles.container}>
+        <FlatList
+          testID="history-list"
+          data={entries}
+          keyExtractor={(entry) => entry.id}
+          renderItem={renderHistoryRow}
+          extraData={isOpeningEmergencyContact}
+          ListHeaderComponent={listHeader}
+          ListEmptyComponent={
+            <HistoryListEmptyContent historyState={historyState} onRetry={retryLoad} />
+          }
+          contentContainerStyle={styles.listContent}
+        />
+        {hasReauthenticationFailed && (
+          <ReauthenticationFailedBanner onDismiss={() => setHasReauthenticationFailed(false)} />
+        )}
+      </View>
     </View>
   );
 }
@@ -162,6 +196,32 @@ const styles = StyleSheet.create({
   subtitle: { ...TYPOGRAPHY.support },
   section: { ...TYPOGRAPHY.section },
   messageText: { ...TYPOGRAPHY.body },
+  banner: {
+    position: 'absolute',
+    top: SPACING.sm,
+    left: SPACING.screenHorizontal,
+    right: SPACING.screenHorizontal,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SPACING.sm,
+    paddingLeft: SPACING.md,
+    paddingVertical: SPACING.xs,
+    borderWidth: BORDER_WIDTH.card,
+    borderRadius: RADIUS.card,
+  },
+  bannerText: {
+    ...TYPOGRAPHY.body,
+    flex: 1,
+  },
+  bannerDismiss: {
+    minWidth: TOUCH_TARGET.minimum,
+    minHeight: TOUCH_TARGET.minimum,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  pressed: {
+    opacity: PRESSED_OPACITY,
+  },
   emptyContent: {
     gap: SPACING.md,
     paddingVertical: SPACING.lg,

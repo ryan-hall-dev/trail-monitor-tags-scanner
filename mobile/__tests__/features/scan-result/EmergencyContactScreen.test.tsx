@@ -4,7 +4,10 @@ import { Linking } from 'react-native';
 import EmergencyContactRoute from '../../../app/emergency/[historyId]';
 import type { HistoryEntry } from '../../../src/domain/types';
 import { buildTelephoneUrl, getFirstName } from '../../../src/features/scan-result/emergencyCall';
-import { EmergencyContactScreen } from '../../../src/features/scan-result/EmergencyContactScreen';
+import {
+  EMERGENCY_TITLE_MAX_FONT_SIZE_MULTIPLIER,
+  EmergencyContactScreen,
+} from '../../../src/features/scan-result/EmergencyContactScreen';
 import { logger } from '../../../src/logging/logger';
 import { recordAppActivity } from '../../../src/session/appLock';
 import { getById } from '../../../src/storage/historyRepository';
@@ -156,6 +159,19 @@ describe('EmergencyContactScreen', () => {
     expect(screen.getByText('Call Jamie')).toBeOnTheScreen();
     expect(screen.getByLabelText(`Call ${CONTACT_NAME}`)).toBeOnTheScreen();
     expect(screen.getAllByTestId('emergency-call')).toHaveLength(1);
+  });
+
+  it('labels the contact card "Primary contact" (shown in caps by the overline style)', async () => {
+    await renderLoadedScreen();
+    expect(screen.getByText('Primary contact')).toHaveStyle({ textTransform: 'uppercase' });
+  });
+
+  it('caps the title size so "Emergency" never breaks inside the word at large text sizes', async () => {
+    await renderLoadedScreen();
+    expect(screen.getByRole('header', { name: 'Emergency details' })).toHaveProp(
+      'maxFontSizeMultiplier',
+      EMERGENCY_TITLE_MAX_FONT_SIZE_MULTIPLIER,
+    );
   });
 
   it('renders in dark mode', async () => {

@@ -1,7 +1,7 @@
 // The Scan tab (DESIGN.md "Scan screen (Q17 revised, exactly 7 elements)", mockups/scanner.png):
 // 1 club name, 2 online/offline, 3 last sync time and 4 the manual sync button (the header's
 // ConnectivityPill), 5 the scan frame, 6 the torch, 7 today's count. No manual entry and no
-// pending-upload UI (both removed for V1). A result shows full-screen over the scanner.
+// pending-upload UI (both removed for V1). A result covers everything under the header.
 //
 // The camera only runs while the tab is focused. Camera states: permission undetermined (request),
 // denied (Open Settings), no camera (Simulator: empty state, the rest of the screen still renders).
@@ -241,94 +241,100 @@ export function ScannerScreen({ isScreenFocused }: ScannerScreenProps) {
 
   return (
     <View style={[styles.screen, { backgroundColor: colors.background }]}>
-      {/* While a result shows, VoiceOver must not reach the scanner behind the overlay. */}
-      <View
-        testID={SCANNER_CONTENT_TEST_ID}
-        style={styles.screen}
-        accessibilityElementsHidden={isShowingResult}
-        importantForAccessibility={isShowingResult ? 'no-hide-descendants' : 'auto'}
-      >
-        <ScreenHeader
-          clubName={clubName}
-          accessory={
-            <ConnectivityPill
-              isOnline={isOnline}
-              lastSyncedAt={rosterSyncStatus.lastSyncedAt}
-              onSyncPress={syncRosterNow}
-              isSyncing={rosterSyncStatus.state === 'syncing'}
-            />
-          }
-        />
-        {/* Screen title for VoiceOver only: the approved layout has no visible title. */}
-        <Text accessibilityRole="header" style={styles.screenReaderOnlyTitle}>
-          {SCANNER_SCREEN_TITLE}
-        </Text>
-        <View
-          style={[
-            styles.cameraArea,
-            { backgroundColor: isCameraLive ? colors.overlayScrim : colors.surface },
-            { borderColor: isCameraLive ? colors.scannerFrame : colors.border },
-          ]}
-        >
-          {renderCameraArea()}
-          {scanStatusMessage}
-          {isCameraLive && (
-            <Pressable
-              onPress={() => setIsTorchOn((wasTorchOn) => !wasTorchOn)}
-              accessibilityRole="switch"
-              accessibilityLabel="Torch"
-              accessibilityState={{ checked: isTorchOn }}
-              style={({ pressed }) => [
-                styles.torchButton,
-                { backgroundColor: colors.headerBackground, borderColor: colors.scannerFrame },
-                pressed && styles.pressed,
-              ]}
-            >
-              <Icon
-                name={isTorchOn ? 'flashlight' : 'flashlight-outline'}
-                size={TORCH_ICON_SIZE}
-                color={colors.onHeader}
-              />
-            </Pressable>
-          )}
-        </View>
-        <Card style={styles.todayCountCard}>
-          <View
-            testID={TODAY_SCAN_COUNT_TEST_ID}
-            accessible
-            accessibilityRole="text"
-            accessibilityLabel={
-              todayScanCount === undefined
-                ? 'Scans today'
-                : `${todayScanCount} ${describeTodayScanCount(todayScanCount)}`
-            }
-            style={styles.todayCountRow}
-          >
-            {todayScanCount !== undefined && (
-              <Text style={[styles.todayCountValue, { color: colors.textPrimary }]}>
-                {todayScanCount}
-              </Text>
-            )}
-            <Text style={[styles.todayCountLabel, { color: colors.textPrimary }]}>
-              {describeTodayScanCount(todayScanCount)}
-            </Text>
-          </View>
-        </Card>
-      </View>
-      {isShowingResult && (
-        <View
-          testID={SCAN_RESULT_OVERLAY_TEST_ID}
-          accessibilityViewIsModal
-          style={[StyleSheet.absoluteFill, { backgroundColor: colors.background }]}
-        >
-          <ScanResultPanel
-            scanResult={scanFlowPhase.verifiedScan.scanResult}
-            historyId={scanFlowPhase.verifiedScan.historyId}
-            onScanNext={resumeScanning}
-            onSyncNow={syncRosterNow}
+      {/* The brand header stays above a result too (DESIGN.md "Result panel": header first), so
+          the panel starts below the status bar and safe area. */}
+      <ScreenHeader
+        clubName={clubName}
+        accessory={
+          <ConnectivityPill
+            isOnline={isOnline}
+            lastSyncedAt={rosterSyncStatus.lastSyncedAt}
+            onSyncPress={syncRosterNow}
+            isSyncing={rosterSyncStatus.state === 'syncing'}
           />
+        }
+      />
+      <View style={styles.screen}>
+        {/* While a result shows, VoiceOver must not reach the scanner behind the overlay. */}
+        <View
+          testID={SCANNER_CONTENT_TEST_ID}
+          style={styles.screen}
+          accessibilityElementsHidden={isShowingResult}
+          importantForAccessibility={isShowingResult ? 'no-hide-descendants' : 'auto'}
+        >
+          {/* Screen title for VoiceOver only: the approved layout has no visible title. */}
+          <Text accessibilityRole="header" style={styles.screenReaderOnlyTitle}>
+            {SCANNER_SCREEN_TITLE}
+          </Text>
+          <View
+            style={[
+              styles.cameraArea,
+              { backgroundColor: isCameraLive ? colors.overlayScrim : colors.surface },
+              { borderColor: isCameraLive ? colors.scannerFrame : colors.border },
+            ]}
+          >
+            {renderCameraArea()}
+            {scanStatusMessage}
+            {isCameraLive && (
+              <Pressable
+                onPress={() => setIsTorchOn((wasTorchOn) => !wasTorchOn)}
+                accessibilityRole="switch"
+                accessibilityLabel="Torch"
+                accessibilityState={{ checked: isTorchOn }}
+                style={({ pressed }) => [
+                  styles.torchButton,
+                  { backgroundColor: colors.headerBackground, borderColor: colors.scannerFrame },
+                  pressed && styles.pressed,
+                ]}
+              >
+                <Icon
+                  name={isTorchOn ? 'flashlight' : 'flashlight-outline'}
+                  size={TORCH_ICON_SIZE}
+                  color={colors.onHeader}
+                />
+              </Pressable>
+            )}
+          </View>
+          <Card style={styles.todayCountCard}>
+            <View
+              testID={TODAY_SCAN_COUNT_TEST_ID}
+              accessible
+              accessibilityRole="text"
+              accessibilityLabel={
+                todayScanCount === undefined
+                  ? 'Scans today'
+                  : `${todayScanCount} ${describeTodayScanCount(todayScanCount)}`
+              }
+              style={styles.todayCountRow}
+            >
+              {todayScanCount !== undefined && (
+                <Text style={[styles.todayCountValue, { color: colors.textPrimary }]}>
+                  {todayScanCount}
+                </Text>
+              )}
+              <Text style={[styles.todayCountLabel, { color: colors.textPrimary }]}>
+                {describeTodayScanCount(todayScanCount)}
+              </Text>
+            </View>
+          </Card>
         </View>
-      )}
+        {/* Covers only the area under the header; VoiceOver stays inside it (the header, with
+            the connectivity pill and manual sync, remains reachable above it). */}
+        {isShowingResult && (
+          <View
+            testID={SCAN_RESULT_OVERLAY_TEST_ID}
+            accessibilityViewIsModal
+            style={[StyleSheet.absoluteFill, { backgroundColor: colors.background }]}
+          >
+            <ScanResultPanel
+              scanResult={scanFlowPhase.verifiedScan.scanResult}
+              historyId={scanFlowPhase.verifiedScan.historyId}
+              onScanNext={resumeScanning}
+              onSyncNow={syncRosterNow}
+            />
+          </View>
+        )}
+      </View>
       {keepAwakeEnabled && isScreenFocused && <KeepScreenAwake />}
     </View>
   );

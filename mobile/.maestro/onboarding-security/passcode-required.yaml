@@ -1,0 +1,80 @@
+# No-passcode handling (plan Decisions "Lock (Q9)"): on an activated device with no device
+# passcode the app shows only the blocking "Set a device passcode" screen. "I've set a passcode"
+# re-checks: still none → a message and the screen stays; set → back to the app through the gate
+# (unlocked tabs here, since the session never locked).
+appId: com.trailmonitortags.scanner.demo
+name: Security - device passcode required
+tags:
+  - onboarding-security
+---
+- runFlow: ../_shared/launch-clean.yaml
+- runFlow: ../_shared/activate-demo-device.yaml
+- runFlow:
+    file: ../_shared/deep-link.yaml
+    env:
+      LINK: 'debug/authenticator?passcodeSet=0'
+- extendedWaitUntil:
+    visible:
+      id: 'passcode-required-screen'
+    timeout: 10000
+- assertVisible: 'Set a device passcode'
+- assertVisible: 'Trail Monitor Tags needs a device passcode to protect rider emergency details.'
+- assertVisible: 'Open Settings'
+- assertVisible: 'I’ve set a passcode'
+- assertNotVisible:
+    id: 'scanner-content'
+- assertNotVisible: '.*Demo Valley Riders.*'
+- runFlow: _helpers/assert-no-rider-data.yaml
+- takeScreenshot: onboarding-security-passcode-required
+# Re-check while still no passcode: stays blocked with an explanation.
+- tapOn: 'I’ve set a passcode'
+- extendedWaitUntil:
+    visible: 'No passcode found yet. Set one in the Settings app under Face ID & Passcode, then try again.'
+    timeout: 10000
+- assertVisible:
+    id: 'passcode-required-screen'
+# Passcode set. debug/authenticator?passcodeSet=1 runs the same re-check at once (the button's
+# success path cannot be isolated with the demo links), so the gate moves on by itself: back to
+# the unlocked tabs, since this session never locked.
+- runFlow:
+    file: ../_shared/deep-link.yaml
+    env:
+      LINK: 'debug/authenticator?passcodeSet=1'
+- extendedWaitUntil:
+    visible:
+      id: 'scanner-content'
+    timeout: 10000
+- assertVisible: 'Demo Valley Riders'
+# The passcode screen beats the lock screen, and the lock still applies once a passcode is set.
+- runFlow:
+    file: _helpers/lock-with-failing-prompt.yaml
+    env:
+      NEXT_OUTCOME: 'cancel'
+- runFlow:
+    file: ../_shared/deep-link.yaml
+    env:
+      LINK: 'debug/authenticator?passcodeSet=0'
+- extendedWaitUntil:
+    visible:
+      id: 'passcode-required-screen'
+    timeout: 10000
+- assertNotVisible:
+    id: 'lock-screen'
+- runFlow:
+    file: ../_shared/deep-link.yaml
+    env:
+      LINK: 'debug/authenticator?passcodeSet=1'
+# Back to the lock screen (the authenticator still cancels, so its own prompt fails).
+- runFlow: _helpers/assert-locked-without-personal-data.yaml
+- extendedWaitUntil:
+    visible: 'Couldn’t unlock. Tap Unlock to try again.'
+    timeout: 10000
+- runFlow:
+    file: ../_shared/deep-link.yaml
+    env:
+      LINK: 'debug/authenticator?next=success'
+- tapOn: 'Unlock'
+- extendedWaitUntil:
+    visible:
+      id: 'scanner-content'
+    timeout: 10000

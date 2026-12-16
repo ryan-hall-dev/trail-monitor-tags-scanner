@@ -1,0 +1,168 @@
+# Scanning: History stats + list, and History → re-auth → Emergency contact (plan Decisions
+# "History", "ICE button (Q6)", "Lock (Q9)": one shared requestReauthentication(); DESIGN.md
+# "Emergency screen", "History"). Also: ICE opened from the Valid panel pauses its auto-reset.
+appId: com.trailmonitortags.scanner.demo
+name: Scanning - history to emergency contact
+tags:
+  - scanning
+---
+- runFlow: ../_shared/launch-clean.yaml
+- runFlow: ../_shared/activate-demo-device.yaml
+
+# 1. ICE from the Valid result panel: the countdown stays paused while ICE is open.
+- runFlow:
+    file: subflows/scan-payload.yaml
+    env:
+      PAYLOAD: 'valid'
+- tapOn:
+    id: 'scan-result-emergency-contact'
+- extendedWaitUntil:
+    visible:
+      id: 'emergency-call'
+    timeout: 5000
+- assertVisible: 'Emergency details'
+- assertVisible: 'Marigold Quillfeather'
+- assertVisible: '\+44 7700 900123'
+- assertVisible:
+    id: 'emergency-call'
+    text: 'Call Marigold Quillfeather'
+- takeScreenshot: scanning-emergency-from-result-light
+# No auto-dismiss: give it 6 s (twice the Valid countdown) to go away, which must NOT happen.
+- extendedWaitUntil:
+    notVisible:
+      id: 'emergency-call'
+    timeout: 6000
+    optional: true
+- assertVisible:
+    id: 'emergency-call'
+- tapOn:
+    id: 'emergency-back'
+# Back on the same Valid panel (not reset while ICE was open); its countdown restarts...
+- extendedWaitUntil:
+    visible:
+      id: 'scan-result-status'
+      text: 'Valid'
+    timeout: 5000
+- assertVisible: 'Zebedee Quillfeather'
+- assertVisible:
+    id: 'scan-result-auto-reset'
+# ...and it then resets by itself.
+- extendedWaitUntil:
+    notVisible:
+      id: 'scan-result-panel'
+    timeout: 6000
+- assertVisible: '1 scan today'
+
+# 2. A few more scans for the history: Expired (contact), Unable to verify, Invalid QR.
+- runFlow:
+    file: subflows/scan-payload.yaml
+    env:
+      PAYLOAD: 'expired'
+- runFlow: subflows/dismiss-result.yaml
+- runFlow:
+    file: subflows/scan-payload.yaml
+    env:
+      PAYLOAD: 'unknown'
+- runFlow: subflows/dismiss-result.yaml
+- runFlow:
+    file: subflows/scan-payload.yaml
+    env:
+      PAYLOAD: 'invalid'
+- runFlow: subflows/dismiss-result.yaml
+- assertVisible: '4 scans today'
+
+# 3. History: stats per status, rows newest first, no personal data on Unable/Invalid rows.
+- tapOn: 'History'
+- extendedWaitUntil:
+    visible:
+      id: 'history-list'
+    timeout: 5000
+- assertVisible: 'Today, this device'
+- assertVisible:
+    id: 'history-stats'
+- assertVisible: '4 scans today'
+- assertVisible: 'Valid, 1'
+- assertVisible: 'Expired, 1'
+- assertVisible: 'Revoked, 0'
+- assertVisible: 'Unable to verify, 1'
+- assertVisible: 'Invalid QR, 1'
+- assertVisible: 'Recent scans'
+# Row labels are "HH:mm, <Status>, <rider or reason>[, <club>][, <source>]".
+- assertVisible:
+    id: 'history-row-.*'
+    text: '\d{2}:\d{2}, Invalid QR, Not a Trail Monitor Tags tag'
+- assertVisible:
+    id: 'history-row-.*'
+    text: '\d{2}:\d{2}, Unable to verify, Unknown tag, Online'
+    below: '\d{2}:\d{2}, Invalid QR, .*'
+- assertVisible:
+    id: 'history-row-.*'
+    text: '\d{2}:\d{2}, Expired, Barnaby Fernsworth, Demo Valley Riders, Online'
+    below: '\d{2}:\d{2}, Unable to verify, .*'
+- assertVisible:
+    id: 'history-row-.*'
+    text: '\d{2}:\d{2}, Valid, Zebedee Quillfeather, Demo Valley Riders, Online'
+    below: '\d{2}:\d{2}, Expired, .*'
+- takeScreenshot: scanning-history-light
+
+# 4. Re-auth fails: the row does NOT open the contact.
+- runFlow:
+    file: ../_shared/deep-link.yaml
+    env:
+      LINK: 'debug/authenticator?next=failure'
+- tapOn: '\d{2}:\d{2}, Valid, Zebedee Quillfeather, .*'
+- extendedWaitUntil:
+    visible:
+      id: 'history-list'
+    timeout: 5000
+- extendedWaitUntil:
+    visible: 'Not authenticated\. Authenticate to view the emergency contact\.'
+    timeout: 5000
+- assertVisible:
+    id: 'history-reauth-failed'
+- assertNotVisible: 'Emergency details'
+- assertNotVisible: 'Marigold Quillfeather'
+- takeScreenshot: scanning-history-reauth-failed-light
+
+# 5. Re-auth succeeds: the Emergency contact screen with ONE contact, Call, no auto-dismiss, Back.
+- runFlow:
+    file: ../_shared/deep-link.yaml
+    env:
+      LINK: 'debug/authenticator?next=success'
+# Bring the Valid row above the tab bar first (it may sit low on small screens or large text).
+- scrollUntilVisible:
+    element:
+      id: 'history-row-.*'
+      text: '\d{2}:\d{2}, Valid, Zebedee Quillfeather, .*'
+    direction: DOWN
+    centerElement: true
+- tapOn: '\d{2}:\d{2}, Valid, Zebedee Quillfeather, .*'
+- extendedWaitUntil:
+    visible:
+      id: 'emergency-call'
+    timeout: 5000
+- assertVisible: 'Emergency details'
+- assertVisible: 'Zebedee Quillfeather'
+- assertVisible: 'Marigold Quillfeather'
+- assertVisible: '\+44 7700 900123'
+- assertVisible:
+    id: 'emergency-call'
+    text: 'Call Marigold Quillfeather'
+# Only this rider's one contact (not the Expired rider's).
+- assertNotVisible: '.*Hettie Fernsworth.*'
+- assertNotVisible: '.*900456.*'
+- extendedWaitUntil:
+    notVisible:
+      id: 'emergency-call'
+    timeout: 6000
+    optional: true
+- assertVisible:
+    id: 'emergency-call'
+- takeScreenshot: scanning-emergency-from-history-light
+- tapOn:
+    id: 'emergency-back'
+- extendedWaitUntil:
+    visible:
+      id: 'history-list'
+    timeout: 5000
+- assertVisible: 'Recent scans'

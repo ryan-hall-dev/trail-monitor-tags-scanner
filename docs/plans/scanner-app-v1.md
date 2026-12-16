@@ -1,5 +1,5 @@
 # Trail Monitor Tags Scanner App: V1
-Status: in-progress
+Status: done (Phases 0–5 complete; Phase 6 task 6.1 blocked on dad's backend details)
 Branch: feature/scanner-app-v1
 
 ## Goal
@@ -296,7 +296,7 @@ Every task is done only when `npm run check` passes and its listed tests pass. T
 - All 4b tasks: **agent:** implementer.
 
 ### Phase 5: Verification and docs (parallel)
-- [ ] 5.1a Maestro onboarding and security flows in `mobile/.maestro/onboarding-security/`, run against the e2e build with `clearState` + `clearKeychain`.
+- [x] 5.1a Maestro onboarding and security flows in `mobile/.maestro/onboarding-security/`, run against the e2e build with `clearState` + `clearKeychain`.
   - Flows:
     - Activate, including a rejected code.
     - Lock and unlock (fake authenticator).
@@ -304,7 +304,7 @@ Every task is done only when `npm run check` passes and its listed tests pass. T
     - Deactivate.
     - A deep link while locked is blocked.
   - **agent:** implementer.
-- [ ] 5.1b Maestro scanning flows in `mobile/.maestro/scanning/`.
+- [x] 5.1b Maestro scanning flows in `mobile/.maestro/scanning/`.
   - Each status via the deep link.
   - Valid auto-reset.
   - Duplicate scan.
@@ -314,7 +314,7 @@ Every task is done only when `npm run check` passes and its listed tests pass. T
   - Settings toggles.
   - Screenshots of every screen in light and dark (scratchpad).
   - **agent:** implementer.
-- [ ] 5.2 `README.md` + `mobile/README.md`: setup, variants, env vars, demo mode, tests, test-QR sheet, connecting to dad's backend. **agent:** general.
+- [x] 5.2 `README.md` + `mobile/README.md`: setup, variants, env vars, demo mode, tests, test-QR sheet, connecting to dad's backend. **agent:** general.
 
 ### Phase 6: Real backend milestone (blocked on dad)
 - [ ] 6.1 Live contract check. **Blocked until dad provides:**

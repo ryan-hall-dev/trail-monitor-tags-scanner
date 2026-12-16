@@ -1,0 +1,83 @@
+# Scanning: an offline roster past its valid_until is refused at scan time (plan Decisions "Status
+# mapping": valid_until checked at every offline lookup; Test plan "Offline: expiry at scan time"),
+# then a sync refreshes it and scanning works again.
+appId: com.trailmonitortags.scanner.demo
+name: Scanning - expired offline roster
+tags:
+  - scanning
+---
+- runFlow: ../_shared/launch-clean.yaml
+- runFlow: ../_shared/activate-demo-device.yaml
+# The NEXT roster download is valid for 10 s only; download it with Settings → Sync now.
+- runFlow:
+    file: ../_shared/deep-link.yaml
+    env:
+      LINK: 'debug/scenario?rosterValidForSeconds=10'
+- tapOn: 'Settings'
+- extendedWaitUntil:
+    visible: 'Valid until, Tomorrow \d{2}:\d{2}'
+    timeout: 10000
+- tapOn: 'Sync now'
+- extendedWaitUntil:
+    visible: 'Valid until, Today \d{2}:\d{2}'
+    timeout: 15000
+- runFlow:
+    file: ../_shared/deep-link.yaml
+    env:
+      LINK: 'debug/scenario?offline=1'
+- tapOn: 'Scan'
+- extendedWaitUntil:
+    visible:
+      id: 'today-scan-count'
+    timeout: 10000
+# Poll with real scans until the roster has expired. Before expiry, `valid` verifies offline and
+# auto-resets; the 10 s duplicate window then ignores repeats, so the next accepted scan of it
+# lands after the roster's 10 s validity.
+- repeat:
+    times: 20
+    while:
+      notVisible: 'Offline roster has expired'
+    commands:
+      - openLink:
+          link: 'trailmonitortags-demo://debug/scan?payload=valid'
+      - extendedWaitUntil:
+          visible: 'Offline roster has expired'
+          timeout: 1500
+          optional: true
+- assertVisible:
+    id: 'scan-result-status'
+    text: 'Unable to verify'
+- assertVisible: 'Reconnect and sync to refresh the roster\.'
+- assertVisible:
+    id: 'scan-result-sync-now'
+- runFlow: subflows/assert-no-personal-data.yaml
+- takeScreenshot: scanning-result-unable-roster-expired-light
+
+# Back online with the default 24 h roster; the panel's Sync now downloads a fresh roster.
+- runFlow:
+    file: ../_shared/deep-link.yaml
+    env:
+      LINK: 'debug/scenario?reset=1&offline=0'
+- tapOn:
+    id: 'scan-result-sync-now'
+- runFlow: subflows/dismiss-result.yaml
+- tapOn: 'Settings'
+- extendedWaitUntil:
+    visible: 'Valid until, Tomorrow \d{2}:\d{2}'
+    timeout: 15000
+- tapOn: 'Scan'
+- extendedWaitUntil:
+    visible:
+      id: 'today-scan-count'
+    timeout: 10000
+# A Valid tag verifies online again (a different fixture: `valid` is still inside its 10 s window).
+- runFlow:
+    file: subflows/scan-payload.yaml
+    env:
+      PAYLOAD: 'valid_no_contact'
+- assertVisible:
+    id: 'scan-result-status'
+    text: 'Valid'
+- assertVisible: 'Ottoline Brackenridge'
+- assertNotVisible:
+    id: 'scan-result-offline-badge'
