@@ -1,0 +1,134 @@
+# Maestro: shared subflows, deep-link controls and selectors
+
+For the Phase 5 flow authors (`.maestro/onboarding-security/`, `.maestro/scanning/`). How to build and
+run: `mobile/scripts/e2e/README.md`.
+
+## Subflows (call with `runFlow`, paths relative to your flow file)
+
+| File                         | What it does                                                                                                                                                               |
+| ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `launch-clean.yaml`          | `launchApp` with `clearState` + `clearKeychain`. Fake API and fake authenticator scenarios are back to their defaults too (they live in memory). Start every flow with it. |
+| `activate-demo-device.yaml`  | Clean app → types the fake demo code `DEMO-ACTIVATE` → "Device activated" → first unlock → "Roster ready" → Start scanning → Scan tab (`scanner-content` visible). ~15 s.  |
+| `deep-link.yaml`             | Opens `trailmonitortags-demo://${LINK}` and waits ~1 s. Pass `env: { LINK: 'debug/...' }`.                                                                                 |
+| `prime-deep-link-alert.yaml` | Not for flows. The run script runs it first, to accept iOS's one-time `Open in "TMT Demo"?` alert.                                                                         |
+
+```yaml
+- runFlow: ../_shared/launch-clean.yaml
+- runFlow: ../_shared/activate-demo-device.yaml
+- runFlow:
+    file: ../_shared/deep-link.yaml
+    env:
+      LINK: 'debug/scenario?offline=1'
+```
+
+Screenshots: use `takeScreenshot: <unique-name>` with a bare name (no path; Maestro 2.14 rejects
+paths outside its output folder). The run script copies every PNG to `TMT_E2E_SCREENSHOT_DIRECTORY`.
+Prefix names with your folder (e.g. `scanning-valid-light`) so the two suites never collide.
+
+## Deep-link controls (e2e/demo build only)
+
+Every non-demo build rejects all of these to `/` and leaves them out of the bundle
+(`scripts/check-no-demo-in-prod.sh`). Parameters are strict: an unknown key, an unknown value, or a
+link that changes nothing is rejected to `/` (which opens the Scan tab when unlocked), and nothing
+from it is applied.
+
+| Link                                                                                                       | Effect                                                                                                                                                                                                                                                         | Works when                                                                                           |
+| ---------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `debug/scenario?revoked=1\|0&offline=1\|0&rosterValidForSeconds=<0..2592000>&latencyMs=<0..60000>&reset=1` | Fake API scenario. Any subset of the keys. `reset=1` restores the defaults first, then applies the other keys. Changes persist until reset or relaunch. Defaults: not revoked, online, roster valid 24 h, 0 ms latency.                                        | Any screen; stays on the current screen.                                                             |
+| `debug/authenticator?passcodeSet=1\|0&next=success\|failure\|cancel`                                       | Fake authenticator. `next` is the result of every later unlock prompt (`failure` = authentication_failed, `cancel` = user_cancel). `passcodeSet` also re-checks the passcode at once, so `passcodeSet=0` on an activated device shows "Set a device passcode". | Any screen; stays on the current screen.                                                             |
+| `debug/lock`                                                                                               | Locks now (the same as the idle/background lock). No parameters.                                                                                                                                                                                               | Any screen.                                                                                          |
+| `debug/scan?payload=<key or 64 hex>`                                                                       | Feeds a payload into the scan pipeline. Keys: `valid`, `valid_no_contact`, `expired`, `revoked`, `cancelled`, `other_club`, `unknown`, `invalid`.                                                                                                              | Unlocked tabs only; opens the Scan tab. Rejected while locked, not activated, onboarding or revoked. |
+
+No link can unlock. There is no `debug/sync`: tap "Sync now" in Settings, or the sync pill
+(`Sync now. Synced HH:MM`) on the Scan tab.
+
+Things to know:
+
+- **The lock screen prompts automatically, and the fake authenticator succeeds by default.** So
+  `debug/lock` on its own unlocks again at once. To see or test the lock, send
+  `debug/authenticator?next=failure` (or `cancel`) first. The lock screen then shows
+  `Couldn’t unlock. Tap Unlock to try again.` After that, send `next=success` and tap `Unlock`.
+  Verified on the Simulator.
+- **The Valid result auto-resets after 3 s.** Assert it straight after the deep link. Expired,
+  Revoked and the other statuses stay until you tap `Scan next`.
+- `revoked=1` takes effect on the next authenticated call (a sync or lookup). For example, Settings
+  → `Sync now` leads to "Access revoked" (smoke `scenario-deep-link.yaml`).
+- `rosterValidForSeconds` applies to the NEXT roster download, so sync after setting it.
+
+## Selectors (seen in `maestro hierarchy` on the e2e build, iOS 26.5)
+
+`id:` = testID (Maestro treats it as a regex). Plain text = accessibility label or visible text.
+On iOS, a `Text` inside a touchable is merged into the touchable's label.
+
+**Root:** `id: root-gate` (always present).
+
+**Activate** (`/(onboarding)/activate`)
+
+- Title text `Activate this device`; subtitle `Enter the single-use code from your platform admin.`
+- `id: activation-code-input` (label `Activation code`); `id: activate-button` (label `Activate`)
+- `id: activation-error`. Texts: rejected `That code wasn't recognised. Check it and try again.`;
+  expired (`DEMO-EXPIRED`) `That code has expired. Ask your platform admin for a new one.`;
+  offline `Couldn't reach the server. Check your connection and try again.`
+- Footer `Internet required for setup.`
+- After `inputText`, call `hideKeyboard` before tapping Activate.
+
+**Activated** (`/(onboarding)/activated`): `Device activated`, club subtitle `Demo Valley Riders`,
+`id: first-unlock-button` (`Unlock and continue`, or `Try again` after a failure), `id: first-unlock-error`.
+
+**Roster ready** (`/(onboarding)/roster-ready`): title `Downloading roster` / `Roster ready` /
+`Roster not downloaded`; `id: roster-summary`; `id: start-scanning-button` (`Start scanning`);
+`id: roster-sync-error`; `id: retry-sync-button`; `id: continue-without-roster-button`
+(`Continue anyway (online lookups only)`); camera step `id: allow-camera-button` /
+`id: camera-permission-granted` / `id: camera-permission-denied` / `id: open-settings-button`.
+
+**Tab bar:** `Scan`, `History`, `Settings` (tap by text).
+
+**Scan tab**
+
+- `id: scanner-content`. Header: `Trail Monitor Tags`, club `Demo Valley Riders`, `Online` / `Offline`
+  (`id: connectivity-icon-online`), sync pill `Sync now. Synced HH:MM`.
+- `Torch`; `id: today-scan-count` (label `0 scans today` / `1 scan today` / `N scans today`).
+- `id: scan-frame` is hidden from accessibility (decorative), so it is NOT findable. Assert
+  `today-scan-count` instead.
+
+**Scan result overlay**
+
+- `id: scan-result-overlay`, `id: scan-result-panel`
+- `id: scan-result-status` (label `Valid` / `Expired` / `Revoked` / `Unable to verify` /
+  `Invalid QR`); icon `id: scan-result-status-icon-<ionicon>` (e.g. `-time-outline` for Expired)
+- Rider name and club appear as plain text (e.g. expired fixture: `Barnaby Fernsworth`,
+  `Demo Valley Riders`). Never on Unable to verify or Invalid QR.
+- `id: scan-result-emergency-contact` (`Emergency contact`), `id: scan-result-scan-next` (`Scan next`),
+  `id: scan-result-sync-now`, `id: scan-result-auto-reset` / `id: scan-result-auto-reset-bar` (Valid only),
+  `id: scan-result-offline-badge` (label starts `Offline.`)
+
+**Emergency contact** (`/emergency/[historyId]`): `id: emergency-call` (label `Call <name>`),
+`id: emergency-call-unavailable`, `id: emergency-back`, `id: emergency-loading`, `id: emergency-unavailable`.
+
+**History tab**
+
+- `id: history-list`; `Today, this device`; `id: history-stats` with `N scan(s) today`, and per
+  status `Valid, 0`, `Expired, 1`, `Revoked, 0`, `Unable to verify, 0`, `Invalid QR, 0`; `Recent scans`.
+- Rows: `id: history-row-<uuid>`. In the hierarchy only the chevron showed up, as
+  `id: history-row-chevron-<uuid>`. Use the regex `id: 'history-row-chevron-.*'` (or `index:`) to open a row.
+
+**Settings tab** (labels are `<label>, <value>`)
+
+- `Registered club, Demo Valley Riders`, `Scanner ID, 0d3e0000`, `Device status, Active`
+- `Roster, Synced HH:MM`, `Valid until, Tomorrow HH:MM`, `Connection, Online`, `Sync now`
+- Switches `Scan sounds` / `Vibration` / `Keep screen awake` (value `1`/`0`; checked state is in the hierarchy)
+- `Appearance, System` (opens an alert), `Version`, `Deactivate this device`. The confirm alert is
+  `Deactivate this device?` with the button `Deactivate`.
+
+**Lock:** `id: lock-screen`, `Trail Monitor Tags is locked`, `Use Face ID or your device passcode to continue.`,
+`Unlock`, failure `Couldn’t unlock. Tap Unlock to try again.` (curly apostrophe).
+
+**Revoked:** `id: revoked-screen`, `Access revoked`, `Enter new activation code`.
+
+**Passcode required:** `id: passcode-required-screen`, `Set a device passcode`, `Open Settings`,
+`I’ve set a passcode` (curly apostrophe).
+
+**Other:** `id: privacy-cover` (shows while inactive, e.g. under a system alert), `id: app-startup-failed`.
+
+To inspect any screen yourself, with the app on that screen:
+`JAVA_HOME=$(brew --prefix openjdk@21)/libexec/openjdk.jdk/Contents/Home MAESTRO_CLI_NO_ANALYTICS=1 ~/.maestro/bin/maestro --device <udid> hierarchy`

@@ -1,0 +1,23 @@
+# Run FIRST by scripts/e2e/install-and-run-flow.sh in every Maestro invocation (not by flows).
+# iOS asks 'Open in "TMT Demo"?' the first time a custom-scheme URL opens on a Simulator, and an
+# unanswered alert from an interrupted run survives app relaunches and blocks everything. This
+# opens one harmless control link (reset the fake API scenario) and confirms every alert shown,
+# so later deep links in the flows open with no alert and no wait.
+appId: com.trailmonitortags.scanner.demo
+name: Prime - accept the deep-link alert
+---
+- openLink:
+    link: 'trailmonitortags-demo://debug/scenario?reset=1'
+- waitForAnimationToEnd:
+    timeout: 2000
+# A leftover alert plus this link's alert can be stacked, so confirm until none is left.
+- repeat:
+    times: 3
+    while:
+      visible: 'Open in “TMT Demo”\?'
+    commands:
+      - tapOn: 'Open'
+      - waitForAnimationToEnd:
+          timeout: 1000
+- assertNotVisible: 'Open in “TMT Demo”\?'
+- stopApp

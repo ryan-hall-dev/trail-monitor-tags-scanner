@@ -11,7 +11,8 @@ export interface ParsedDeepLink {
 const URL_SCHEME_PREFIX_PATTERN = /^[a-z][a-z0-9+.-]*:\/\//i;
 
 function parseQueryString(queryString: string): Record<string, string> {
-  const queryParameters: Record<string, string> = {};
+  // No prototype: a `__proto__` or `constructor` key is stored as a plain (and so unknown) key.
+  const queryParameters: Record<string, string> = Object.create(null);
   for (const queryPair of queryString.split('&')) {
     if (queryPair === '') continue;
     const separatorIndex = queryPair.indexOf('=');

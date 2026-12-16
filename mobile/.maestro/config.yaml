@@ -1,0 +1,5 @@
+# Maestro workspace config, passed explicitly by scripts/e2e/install-and-run-flow.sh (--config).
+# Run one flow file or one flow directory per command (e.g. .maestro/smoke); `_shared/` holds
+# subflows that are only ever called with runFlow, never run on their own.
+flows:
+  - '*'

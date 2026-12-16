@@ -54,6 +54,8 @@
     "android": "expo run:android",
     "ios": "export APP_VARIANT=development && expo prebuild --platform ios --clean && expo run:ios",
     "ios:e2e": "export APP_VARIANT=e2e EXPO_PUBLIC_DEMO_MODE=1 && expo prebuild --platform ios --clean && expo run:ios --configuration Release",
+    "e2e:build": "bash scripts/e2e/build-e2e-app.sh",
+    "e2e:test": "bash scripts/e2e/install-and-run-flow.sh",
     "web": "expo start --web",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",

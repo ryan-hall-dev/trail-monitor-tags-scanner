@@ -17,6 +17,7 @@ An iPhone (Android-ready) Expo / React Native scanner app for Trail Monitor Tags
 
 - `npm run typecheck`, `npm run lint`, `npm test`
 - `npm run check`: typecheck + lint + test (run before every commit); `npm run format` / `format:check` (Prettier)
+- `npm run e2e:build`: build the e2e (demo, Release) app for the Simulator; `npm run e2e:test -- <udid> <flow-or-dir>`: run Maestro flows (see `mobile/scripts/e2e/README.md`)
 - `npm run ios`: dev build in the Simulator (no Expo Go; SQLCipher needs a dev build)
 - `npm run ios:e2e`: Release build with the demo variant, for e2e
 - `npm run test:live`: env-gated tests against the real API (phase 6)

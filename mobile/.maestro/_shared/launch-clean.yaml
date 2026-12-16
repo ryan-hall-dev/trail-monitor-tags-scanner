@@ -1,0 +1,10 @@
+# Reusable subflow: launches the e2e app from a clean slate. App data AND Keychain are cleared,
+# so the reinstall check and activation start fresh, and the fake API / fake authenticator
+# scenarios are back to their defaults (they live in memory).
+#
+#   - runFlow: ../_shared/launch-clean.yaml
+appId: com.trailmonitortags.scanner.demo
+---
+- launchApp:
+    clearState: true
+    clearKeychain: true

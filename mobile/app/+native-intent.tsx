@@ -7,7 +7,10 @@
 // `debug/...` links:
 // - release / development builds: always redirected to `/`, never processed;
 // - demo builds only: `debug/scan?payload=<64 hex or fixture key>` feeds the payload into the Scan
-//   screen's pipeline, and only while the unlocked tabs are showing (rejected to `/` otherwise).
+//   screen's pipeline, and only while the unlocked tabs are showing (rejected to `/` otherwise);
+//   `debug/scenario`, `debug/authenticator` and `debug/lock` (src/features/demo-controls) flip the
+//   fake backend / fake authenticator or lock the app on any screen, then return null (stay on the
+//   current screen; `/` for the launch link). Invalid ones are rejected to `/`. None can unlock.
 // The demo handler (and the fixtures it imports) is reached only through the inline require below,
 // so production bundles contain neither (scripts/check-no-demo-in-prod.sh).
 // Expo-router warns that a throw here can crash the app, so any failure redirects to `/`.
@@ -16,13 +19,19 @@ import { logger } from '../src/logging/logger';
 
 const ROOT_PATH = '/';
 
-export function redirectSystemPath({ path }: { path: string; initial: boolean }): string {
+export function redirectSystemPath({
+  path,
+  initial,
+}: {
+  path: string;
+  initial: boolean;
+}): string | null {
   try {
     if (process.env.EXPO_PUBLIC_DEMO_MODE === '1') {
       type DemoDeepLinkModule = typeof import('../src/features/scanner/demoDebugScanDeepLink');
       // eslint-disable-next-line @typescript-eslint/no-require-imports
       const demoDeepLink = require('../src/features/scanner/demoDebugScanDeepLink');
-      return (demoDeepLink as DemoDeepLinkModule).redirectDemoDeepLink(path);
+      return (demoDeepLink as DemoDeepLinkModule).redirectDemoDeepLink(path, initial);
     }
     const parsedDeepLink = parseDeepLink(path);
     if (isDebugDeepLink(parsedDeepLink)) {

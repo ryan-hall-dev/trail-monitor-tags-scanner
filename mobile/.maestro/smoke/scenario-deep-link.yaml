@@ -1,0 +1,27 @@
+# Smoke: a demo control deep link reaches the fake backend. With the device revoked by
+# debug/scenario, a manual sync gets a 401 and the app wipes and shows Access revoked.
+appId: com.trailmonitortags.scanner.demo
+name: Smoke - scenario deep link revokes the device
+tags:
+  - smoke
+---
+- runFlow: ../_shared/launch-clean.yaml
+- runFlow: ../_shared/activate-demo-device.yaml
+- tapOn: 'Settings'
+- extendedWaitUntil:
+    visible: 'Sync now'
+    timeout: 10000
+- runFlow:
+    file: ../_shared/deep-link.yaml
+    env:
+      LINK: 'debug/scenario?revoked=1'
+# A control link applies without navigating: still on Settings.
+- assertVisible: 'Sync now'
+- assertVisible: 'Device status, Active'
+- tapOn: 'Sync now'
+- extendedWaitUntil:
+    visible: 'Access revoked'
+    timeout: 15000
+- assertVisible:
+    id: 'revoked-screen'
+- takeScreenshot: smoke-scenario-access-revoked

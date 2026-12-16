@@ -428,3 +428,8 @@ Every task is done only when `npm run check` passes and its listed tests pass. T
     - **Emergency screen:** it clears when midnight resets history.
   - Not verified here: the screens in the Simulator (Phase 5 Maestro + screenshots), real VoiceOver, the real dialer, camera, torch and Face ID.
   - Open design nits for Phase 5 to judge: the result overlay has no club header (DESIGN.md §8); the countdown bar steps in 1 s increments rather than a 150 ms fade plus a linear bar (§10).
+- 2026-12-16: Phase 5 prep done (e2e harness). `npm run check`: 1080 tests; the sentinel script passes (new `TMT_DEMO_CONTROLS_SENTINEL` marker, both directions).
+  - New demo-only deep links (`trailmonitortags-demo://debug/scenario|authenticator|lock`; strict parser; they can never unlock; absent from production).
+  - New scripts: `npm run e2e:build` and `npm run e2e:test -- <udid> <flow>`. The e2e app builds in about 3.5 min (JS-only rebuild 15–30 s).
+  - Maestro 2.14.0 drives the iOS 26.5 Simulator headless (Xcode 27.3 has no Simulator.app). The iOS "Open in app?" alert for custom-scheme links is primed by a separate Maestro run first. Smoke flows pass on the iPhone 17 Pro and Pro Max concurrently.
+  - Visual finding from the first real screenshot: the status bar text is black on the dark Forest header (poor contrast); to fix.

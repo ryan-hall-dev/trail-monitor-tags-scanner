@@ -1,0 +1,11 @@
+# Smoke: a clean e2e app boots to the activation screen.
+appId: com.trailmonitortags.scanner.demo
+name: Smoke - boot to activation
+tags:
+  - smoke
+---
+- runFlow: ../_shared/launch-clean.yaml
+- extendedWaitUntil:
+    visible: 'Activate this device'
+    timeout: 20000
+- takeScreenshot: smoke-boot-activate-screen

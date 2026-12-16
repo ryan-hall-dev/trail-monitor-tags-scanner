@@ -1,0 +1,19 @@
+# Reusable subflow: opens one demo deep link in the running e2e app and waits for it to apply.
+# Pass the link WITHOUT the scheme as LINK, e.g.:
+#
+#   - runFlow:
+#       file: ../_shared/deep-link.yaml
+#       env:
+#         LINK: 'debug/scenario?revoked=1'
+#
+# Control links (debug/scenario, debug/authenticator, debug/lock) work on every screen and keep
+# the current screen; debug/scan?payload=<key> works only on the unlocked tabs and opens Scan.
+# Syntax: .maestro/_shared/README.md.
+appId: com.trailmonitortags.scanner.demo
+---
+- openLink:
+    link: 'trailmonitortags-demo://${LINK}'
+# No 'Open in "TMT Demo"?' alert here: install-and-run-flow.sh accepts it once per run
+# (_shared/prime-deep-link-alert.yaml). The URL is delivered asynchronously; give it a moment.
+- waitForAnimationToEnd:
+    timeout: 1000

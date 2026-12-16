@@ -6,9 +6,13 @@
 //
 // The link is rejected (redirect to `/`, payload never processed) unless the unlocked tabs are
 // showing: never while locked, not activated, onboarding or revoked.
+// The demo control links (`debug/scenario`, `debug/authenticator`, `debug/lock`) are dispatched to
+// src/features/demo-controls, which apply on every root route and never unlock.
 import { logger } from '../../logging/logger';
 import { resolveRootRoute } from '../../session/resolveRootRoute';
 import { getSessionState } from '../../session/sessionStore';
+import { demoControlDeepLinkHandler } from '../demo-controls/demoControlDeepLink';
+import { findDemoControlName } from '../demo-controls/parseDemoControlDeepLink';
 import { isDebugDeepLink, parseDeepLink } from './deepLinkPath';
 import { emitSimulatedScan } from './simulateScanBus';
 
@@ -48,10 +52,16 @@ export function resolveDemoScanPayload(payloadParameter: string | undefined): st
   return QR_TEXT_PATTERN.test(payloadParameter) ? payloadParameter : null;
 }
 
-/** redirectSystemPath for demo builds. Non-debug links pass through unchanged. Throws on a malformed URL. */
-export function redirectDemoDeepLink(path: string): string {
+/**
+ * redirectSystemPath for demo builds. Non-debug links pass through unchanged; null means "stay on
+ * the current screen" (a control link applied while the app runs). Throws on a malformed URL.
+ */
+export function redirectDemoDeepLink(path: string, isInitialLink: boolean): string | null {
   const parsedDeepLink = parseDeepLink(path);
   if (!isDebugDeepLink(parsedDeepLink)) return path;
+  if (findDemoControlName(parsedDeepLink) !== null) {
+    return demoControlDeepLinkHandler.redirectDemoControlDeepLink(parsedDeepLink, isInitialLink);
+  }
 
   if (parsedDeepLink.routeSegments.join('/').toLowerCase() !== 'debug/scan') {
     logger.warn('deep_link.debug_link_rejected', { reason: 'unknown_debug_route' });
