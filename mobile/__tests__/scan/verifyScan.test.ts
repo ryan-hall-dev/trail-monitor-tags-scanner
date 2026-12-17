@@ -1,5 +1,6 @@
 import type { ApiClient, ApiCredentials, TagLookupResult } from '../../src/api/ApiClient';
 import {
+  ClubInactiveError,
   ContractError,
   DeviceRevokedError,
   NetworkError,
@@ -233,6 +234,26 @@ describe('verifyScan', () => {
       expect(scanResult).toEqual({
         status: 'unable_to_verify',
         reason: 'unknown_tag',
+        source: 'online',
+        qrId: SCANNED_QR_ID,
+        scannedAt: SCAN_TIME.toISOString(),
+      });
+      await expectStoredSnapshotMatches(historyId, scanResult);
+    });
+  });
+
+  describe('inactive club', () => {
+    it('maps a 403 club-inactive to Unable to verify (club inactive), never the roster, never a wipe', async () => {
+      // The roster holds the tag: using it would show a rider for an inactive club.
+      await storeRoster([rosterRider('valid')]);
+
+      const { historyId, scanResult } = await runVerifyScan(
+        createStubApiClient(lookupFailsWith(new ClubInactiveError('lookup', 403))),
+      );
+
+      expect(scanResult).toEqual({
+        status: 'unable_to_verify',
+        reason: 'club_inactive',
         source: 'online',
         qrId: SCANNED_QR_ID,
         scannedAt: SCAN_TIME.toISOString(),

@@ -1,13 +1,13 @@
 import {
-  ActivationCodeExpiredError,
   ActivationCodeRejectedError,
+  ActivationRateLimitedError,
   ContractError,
   NetworkError,
   RequestCancelledError,
 } from '../../../src/api/errors';
 import {
-  ACTIVATION_CODE_EXPIRED_MESSAGE,
   ACTIVATION_CODE_REJECTED_MESSAGE,
+  ACTIVATION_RATE_LIMITED_MESSAGE,
   describeActivationError,
   DEVICE_SETUP_FAILED_MESSAGE,
   SERVER_UNREACHABLE_CODE_MAY_BE_USED_MESSAGE,
@@ -17,11 +17,9 @@ import {
 describe('describeActivationError', () => {
   it('uses the agreed plain-language copy', () => {
     expect(ACTIVATION_CODE_REJECTED_MESSAGE).toBe(
-      'That code wasn’t recognised. Check it and try again.',
+      'That code isn’t valid, has expired or was already used. Ask your platform admin for a new one.',
     );
-    expect(ACTIVATION_CODE_EXPIRED_MESSAGE).toBe(
-      'That code has expired. Ask your platform admin for a new one.',
-    );
+    expect(ACTIVATION_RATE_LIMITED_MESSAGE).toBe('Too many tries. Wait a minute and try again.');
     expect(SERVER_UNREACHABLE_MESSAGE).toBe(
       'Couldn’t reach the server. Check your connection and try again.',
     );
@@ -34,7 +32,7 @@ describe('describeActivationError', () => {
   it('uses curly apostrophes in every message', () => {
     for (const message of [
       ACTIVATION_CODE_REJECTED_MESSAGE,
-      ACTIVATION_CODE_EXPIRED_MESSAGE,
+      ACTIVATION_RATE_LIMITED_MESSAGE,
       SERVER_UNREACHABLE_MESSAGE,
       SERVER_UNREACHABLE_CODE_MAY_BE_USED_MESSAGE,
       DEVICE_SETUP_FAILED_MESSAGE,
@@ -45,7 +43,11 @@ describe('describeActivationError', () => {
 
   it.each([
     ['a rejected code', new ActivationCodeRejectedError(422), ACTIVATION_CODE_REJECTED_MESSAGE],
-    ['an expired code', new ActivationCodeExpiredError(410), ACTIVATION_CODE_EXPIRED_MESSAGE],
+    [
+      'a throttled activation',
+      new ActivationRateLimitedError(429),
+      ACTIVATION_RATE_LIMITED_MESSAGE,
+    ],
     // The response may be lost after the code was spent: hint at a new code.
     [
       'a timeout',
@@ -57,12 +59,7 @@ describe('describeActivationError', () => {
       new NetworkError('activate', 'connection_failed'),
       SERVER_UNREACHABLE_CODE_MAY_BE_USED_MESSAGE,
     ],
-    [
-      'a rate limit',
-      new NetworkError('activate', 'rate_limited', { httpStatus: 429 }),
-      SERVER_UNREACHABLE_MESSAGE,
-    ],
-    // Regression (live check): a non-JSON activate 404 (dead tunnel, missing route).
+    // Regression (live check): a non-JSON activate 404 (dead tunnel, missing route) is never "code rejected".
     [
       'an unexpected status',
       new ContractError('activate', 'unexpected_status', { httpStatus: 404 }),

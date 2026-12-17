@@ -1,79 +1,63 @@
 import {
-  ActivationCodeExpiredError,
   ActivationCodeRejectedError,
+  ActivationRateLimitedError,
+  ClubInactiveError,
   ContractError,
   createApiErrorForOutcome,
   DeviceRevokedError,
   NetworkError,
   RequestCancelledError,
   resolveHttpFailureOutcome,
-  resolveLookupForbiddenRecheck,
   TagNotFoundError,
 } from '../../src/api/errors';
 import { createLogger, type LogRecord } from '../../src/logging/logger';
 
-describe('resolveHttpFailureOutcome (ASSUMED table)', () => {
+describe('resolveHttpFailureOutcome (verified from backend source 2026-12-17)', () => {
   it.each([
-    ['activate', 401, undefined, 'activation_code_rejected'],
-    ['activate', 403, undefined, 'activation_code_rejected'],
-    ['activate', 404, undefined, 'activation_code_rejected'],
-    ['activate', 422, undefined, 'activation_code_rejected'],
-    ['activate', 410, undefined, 'activation_code_expired'],
-    ['activate', 422, { message: 'Code EXPIRED' }, 'activation_code_expired'],
-    ['activate', 404, { errorCode: 'activation_code_expired' }, 'activation_code_expired'],
-    ['activate', 500, { message: 'expired' }, 'network_server_error'],
-    ['lookup', 401, undefined, 'device_revoked'],
-    ['lookup', 403, undefined, 'recheck_device_access'],
-    ['lookup', 404, undefined, 'tag_not_found'],
-    ['roster', 401, undefined, 'device_revoked'],
-    ['roster', 403, undefined, 'device_revoked'],
-    ['roster', 404, undefined, 'unexpected_status'],
-    ['roster', 408, undefined, 'network_server_error'],
-    ['roster', 429, undefined, 'network_rate_limited'],
-    ['lookup', 599, undefined, 'network_server_error'],
-    ['lookup', 400, undefined, 'unexpected_status'],
-  ] as const)('%s HTTP %i with JSON body %j -> %s', (endpoint, httpStatus, errorBody, expected) => {
-    expect(
-      resolveHttpFailureOutcome(endpoint, { httpStatus, responseBodyIsJson: true, errorBody }),
-    ).toBe(expected);
-  });
-
-  // Regression (live check): a dead tunnel answered the activate call with a non-JSON 404 and the
-  // app said the code "wasn't recognised". Only a JSON 404 (Laravel's own answer) rejects the code.
-  it('treats a non-JSON activate 404 as an unexpected status, not a rejected code', () => {
-    expect(
-      resolveHttpFailureOutcome('activate', { httpStatus: 404, responseBodyIsJson: false }),
-    ).toBe('unexpected_status');
-  });
-
-  it.each([
-    ['activate', 401, 'activation_code_rejected'],
-    ['activate', 403, 'activation_code_rejected'],
     ['activate', 422, 'activation_code_rejected'],
-    ['activate', 410, 'activation_code_expired'],
+    ['activate', 429, 'activation_rate_limited'],
+    // The backend never answers these on activate: a 404 is a wrong URL (dead tunnel, missing route).
+    ['activate', 401, 'unexpected_status'],
+    ['activate', 403, 'unexpected_status'],
+    ['activate', 404, 'unexpected_status'],
+    ['activate', 410, 'unexpected_status'],
+    ['activate', 500, 'network_server_error'],
+    ['lookup', 401, 'device_revoked'],
+    ['lookup', 403, 'club_inactive'],
     ['lookup', 404, 'tag_not_found'],
-  ] as const)('keeps %s HTTP %i -> %s without a JSON body', (endpoint, httpStatus, expected) => {
-    expect(resolveHttpFailureOutcome(endpoint, { httpStatus, responseBodyIsJson: false })).toBe(
-      expected,
-    );
+    ['lookup', 422, 'unexpected_status'],
+    ['lookup', 429, 'network_rate_limited'],
+    ['lookup', 599, 'network_server_error'],
+    ['lookup', 400, 'unexpected_status'],
+    ['roster', 401, 'device_revoked'],
+    ['roster', 403, 'club_inactive'],
+    ['roster', 404, 'unexpected_status'],
+    ['roster', 408, 'network_server_error'],
+    ['roster', 429, 'network_rate_limited'],
+  ] as const)('%s HTTP %i -> %s', (endpoint, httpStatus, expected) => {
+    expect(resolveHttpFailureOutcome(endpoint, httpStatus)).toBe(expected);
   });
 
-  it('never resolves an activation status to a device wipe', () => {
+  it('never resolves an activation status to a device wipe or a club-inactive state', () => {
     for (let httpStatus = 400; httpStatus < 600; httpStatus += 1) {
-      for (const responseBodyIsJson of [true, false]) {
-        expect(resolveHttpFailureOutcome('activate', { httpStatus, responseBodyIsJson })).not.toBe(
-          'device_revoked',
-        );
-      }
+      expect(resolveHttpFailureOutcome('activate', httpStatus)).not.toMatch(
+        /device_revoked|club_inactive/,
+      );
     }
+  });
+
+  it('never resolves club inactivity (403) to a wipe on lookup or roster', () => {
+    expect(resolveHttpFailureOutcome('lookup', 403)).not.toBe('device_revoked');
+    expect(resolveHttpFailureOutcome('roster', 403)).not.toBe('device_revoked');
   });
 });
 
 describe('createApiErrorForOutcome', () => {
   it.each([
     ['activation_code_rejected', ActivationCodeRejectedError],
-    ['activation_code_expired', ActivationCodeExpiredError],
+    ['activation_rate_limited', ActivationRateLimitedError],
     ['device_revoked', DeviceRevokedError],
+    ['club_inactive', ClubInactiveError],
     ['tag_not_found', TagNotFoundError],
     ['network_server_error', NetworkError],
     ['network_rate_limited', NetworkError],
@@ -83,30 +67,16 @@ describe('createApiErrorForOutcome', () => {
   });
 });
 
-describe('resolveLookupForbiddenRecheck', () => {
-  it.each([401, 403])('roster %i proves revocation', (httpStatus) => {
-    expect(resolveLookupForbiddenRecheck({ httpStatus })).toBeInstanceOf(DeviceRevokedError);
-  });
-
-  it.each([
-    { httpStatus: 200 },
-    { httpStatus: 404 },
-    { httpStatus: 500 },
-    'request_failed' as const,
-  ])('anything else (%p) means an unknown tag, never a wipe', (recheckResult) => {
-    expect(resolveLookupForbiddenRecheck(recheckResult)).toBeInstanceOf(TagNotFoundError);
-  });
-});
-
 describe('error identity for logging', () => {
   it('gives every error a stable name and constant code that the logger keeps', () => {
     const allErrors = [
       new ActivationCodeRejectedError(422),
-      new ActivationCodeExpiredError(410),
+      new ActivationRateLimitedError(429),
+      new ClubInactiveError('roster', 403),
       new DeviceRevokedError('roster', 401),
       new TagNotFoundError(404),
       new NetworkError('lookup', 'timeout'),
-      new ContractError('roster', 'schema_mismatch', { issues: [{ path: ['riders', 0] }] }),
+      new ContractError('roster', 'schema_mismatch', { issues: [{ path: ['data', 0] }] }),
       new RequestCancelledError('roster'),
     ];
     const logRecords: LogRecord[] = [];
@@ -119,11 +89,12 @@ describe('error identity for logging', () => {
 
     expect(logRecords.map((record) => record.context?.error)).toEqual([
       { errorKind: 'ActivationCodeRejectedError', errorCode: 'ACTIVATION_CODE_REJECTED' },
-      { errorKind: 'ActivationCodeExpiredError', errorCode: 'ACTIVATION_CODE_EXPIRED' },
+      { errorKind: 'ActivationRateLimitedError', errorCode: 'ACTIVATION_RATE_LIMITED' },
+      { errorKind: 'ClubInactiveError', errorCode: 'CLUB_INACTIVE' },
       { errorKind: 'DeviceRevokedError', errorCode: 'DEVICE_REVOKED' },
       { errorKind: 'TagNotFoundError', errorCode: 'TAG_NOT_FOUND' },
       { errorKind: 'NetworkError', errorCode: 'NETWORK_ERROR' },
-      { errorKind: 'ContractError', errorCode: 'CONTRACT_ERROR', fieldPaths: ['riders.0'] },
+      { errorKind: 'ContractError', errorCode: 'CONTRACT_ERROR', fieldPaths: ['data.0'] },
       { errorKind: 'RequestCancelledError', errorCode: 'REQUEST_CANCELLED' },
     ]);
   });

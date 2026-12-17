@@ -11,7 +11,7 @@ An iPhone (Android-ready) Expo / React Native scanner app for Trail Monitor Tags
 - The Trail Monitor Tags platform (owned by Ryan's dad) owns riders, tags, clubs, device activation codes and revocation.
 - This app only consumes the API contract (activate, tag lookup, roster download) documented in `docs/plans/scanner-app-discovery.md`.
 - The backend stores no scans. Scan history is device-only.
-- Never change or assume backend behaviour beyond that contract. Anything unconfirmed is `// ASSUMED` until task 6.1.
+- Never change or assume backend behaviour beyond that contract. The shapes and error statuses were verified from the backend source on 2026-12-17; the live run (task 6.1) still has to confirm them. Keep `// ASSUMED` only on what is still unconfirmed (live DB/RLS behaviour, how tags are hashed at creation).
 
 ## Commands (run from `mobile/`)
 
@@ -48,7 +48,7 @@ An iPhone (Android-ready) Expo / React Native scanner app for Trail Monitor Tags
   - Roster and history live in the SQLCipher DB. Fail fast if `PRAGMA cipher_version` is empty.
   - Settings live in the kv-store with no PII.
   - A wipe (expiry, revocation, deactivation) deletes the DB file and the key.
-- **API errors:** one mapping table in `mobile/src/api/errors.ts`, marked `// ASSUMED` until the live contract check (task 6.1). Responses are zod-validated.
+- **API errors:** one mapping table in `mobile/src/api/errors.ts` (verified from backend source 2026-12-17, live check 6.1 pending). Only the status is read, never the body. 401 is the only wipe; 403 is "club inactive" (no wipe). Responses are zod-validated and wrapped in `data`.
 - **Never send rider data, GPS or scan records to the backend.**
 
 ## Pointers

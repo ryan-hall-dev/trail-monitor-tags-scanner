@@ -1,6 +1,5 @@
 import type { ApiCredentials } from '../../src/api/ApiClient';
 import {
-  ActivationCodeExpiredError,
   ActivationCodeRejectedError,
   DeviceRevokedError,
   NetworkError,
@@ -16,7 +15,6 @@ import {
 } from '../../src/api/fake/FakeApiClient';
 import {
   DEMO_ACCEPTED_ACTIVATION_CODE,
-  DEMO_EXPIRED_ACTIVATION_CODE,
   DEMO_FIXTURE_DISTINCTIVE_RIDER_NAME,
   DEMO_FIXTURE_SENTINEL,
   DEMO_SCANNER_UUID,
@@ -25,7 +23,6 @@ import {
 } from '../../src/api/fake/fixtures';
 
 const FIXED_NOW = new Date('2026-12-15T12:00:00.000Z');
-const ONE_DAY_IN_MILLISECONDS = 24 * 60 * 60 * 1000;
 
 function createFakeClient() {
   return new FakeApiClient({ now: () => FIXED_NOW });
@@ -53,6 +50,7 @@ describe('FakeApiClient activation', () => {
 
     expect(deviceActivation.scannerUuid).toBe(DEMO_SCANNER_UUID);
     expect(deviceActivation.authenticationToken).not.toBe('');
+    expect(deviceActivation.clubName).toBe('Demo Valley Riders');
   });
 
   it('rejects any other code and never as a wipe', async () => {
@@ -61,16 +59,6 @@ describe('FakeApiClient activation', () => {
       .catch((caughtError: unknown) => caughtError);
 
     expect(error).toBeInstanceOf(ActivationCodeRejectedError);
-  });
-
-  it('reports the demo expired code as expired', async () => {
-    await expect(
-      createFakeClient().activateDevice({
-        activationCode: DEMO_EXPIRED_ACTIVATION_CODE,
-        deviceName: 'iPhone',
-        platform: 'ios',
-      }),
-    ).rejects.toBeInstanceOf(ActivationCodeExpiredError);
   });
 
   it('still activates while the revoke switch is on (activation is unauthenticated)', async () => {
@@ -121,9 +109,9 @@ describe('FakeApiClient roster', () => {
 
     const rosterDownload = await fakeApiClient.downloadRoster(credentials);
 
-    expect(rosterDownload.validUntil).toBe(
-      new Date(FIXED_NOW.getTime() + ONE_DAY_IN_MILLISECONDS).toISOString(),
-    );
+    // Laravel's toIso8601String() format: an offset, not "Z".
+    expect(rosterDownload.validUntil).toBe('2026-12-16T12:00:00+00:00');
+    expect(rosterDownload.clubName).toBe('Demo Valley Riders');
     const rosterHashes = rosterDownload.entries.map((entry) => entry.qrIdHash);
     expect(rosterHashes).not.toContain(findDemoTagFixture('other_club').qrIdHash);
     expect(rosterHashes).toContain(findDemoTagFixture('valid_with_emergency_contact').qrIdHash);

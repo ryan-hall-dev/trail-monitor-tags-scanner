@@ -43,6 +43,11 @@ export const UNABLE_TO_VERIFY_EXPLANATION_BY_REASON: Readonly<
     detail: 'Check this rider’s tag with the club.',
     nextAction: 'scan_next',
   },
+  club_inactive: {
+    title: 'Club not active',
+    detail: 'This club isn’t active. Ask your platform admin.',
+    nextAction: 'scan_next',
+  },
 };
 
 // unknown_tag from the offline roster only means "not on the copy saved here": the rider may have

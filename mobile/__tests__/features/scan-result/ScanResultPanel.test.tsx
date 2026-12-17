@@ -242,6 +242,7 @@ describe('ScanResultPanel: no personal data (Q7)', () => {
     ['no_roster', 'No roster on this device', true],
     ['connection_failed', 'Couldn’t verify — no connection', true],
     ['unrecognised_status', 'Unrecognised tag status', false],
+    ['club_inactive', 'Club not active', false],
   ];
 
   it.each(REASON_CASES)(

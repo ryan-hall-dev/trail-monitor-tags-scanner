@@ -1,19 +1,15 @@
 import type { ApiCredentials } from '../../src/api/ApiClient';
 import {
-  ActivationCodeExpiredError,
   ActivationCodeRejectedError,
+  ActivationRateLimitedError,
+  ClubInactiveError,
   ContractError,
   DeviceRevokedError,
   NetworkError,
   RequestCancelledError,
   TagNotFoundError,
 } from '../../src/api/errors';
-import {
-  DEFAULT_TIMEOUT_IN_MILLISECONDS_BY_ENDPOINT,
-  HttpApiClient,
-  LOOKUP_FORBIDDEN_RECHECK_TIMEOUT_IN_MILLISECONDS,
-  normalizeApiBaseUrl,
-} from '../../src/api/HttpApiClient';
+import { HttpApiClient, normalizeApiBaseUrl } from '../../src/api/HttpApiClient';
 
 const API_BASE_URL = 'https://tags.example.test';
 const QR_ID = 'ab'.repeat(32);
@@ -75,32 +71,27 @@ function createClientWithOptions(
   return { client, recordedRequests: recordingFetch.recordedRequests };
 }
 
-// A response whose body must never be read: reading it fails the test.
-function statusOnlyResponse(httpStatus: number) {
-  const readBody = jest.fn(() => {
-    throw new Error('The body must not be read.');
-  });
-  const response = {
-    status: httpStatus,
-    text: readBody,
-    json: readBody,
-    arrayBuffer: readBody,
-    blob: readBody,
-  } as unknown as Response;
-  return { response, readBody };
-}
-
-const validLookupWireBody = {
+const riderWireFields = {
   tag_status: 'valid',
   rider_name: 'Test Rider',
   club_name: 'Test Club',
   ice_name: 'Test Contact',
   ice_phone: '+44 7700 900000',
 };
+const validLookupWireBody = { data: riderWireFields };
+
+const validActivateWireBody = {
+  data: {
+    scanner_uuid: 'uuid-1',
+    authentication_token: syntheticBearerValue,
+    token_type: 'Bearer',
+    club_name: 'Test Club',
+  },
+};
 
 const validRosterWireBody = {
-  valid_until: '2026-12-16T10:00:00.000000Z',
-  riders: [{ qr_id_hash: 'CD'.repeat(32), ...validLookupWireBody }],
+  data: [{ qr_id_hash: 'CD'.repeat(32), ...riderWireFields }],
+  meta: { club_name: 'Test Club', valid_until: '2026-12-16T10:00:00+00:00' },
 };
 
 const neverSettles = () => new Promise<Response>(() => undefined);
@@ -108,7 +99,7 @@ const neverSettles = () => new Promise<Response>(() => undefined);
 describe('HttpApiClient requests', () => {
   it('activates with exactly the contract fields and no Authorization header', async () => {
     const { client, recordedRequests } = createClient(() =>
-      jsonResponse(201, { scanner_uuid: 'uuid-1', authentication_token: syntheticBearerValue }),
+      jsonResponse(201, validActivateWireBody),
     );
 
     const deviceActivation = await client.activateDevice({
@@ -120,6 +111,7 @@ describe('HttpApiClient requests', () => {
     expect(deviceActivation).toEqual({
       scannerUuid: 'uuid-1',
       authenticationToken: syntheticBearerValue,
+      clubName: 'Test Club',
     });
     expect(recordedRequests).toHaveLength(1);
     expect(recordedRequests[0].url).toBe(`${API_BASE_URL}/api/v1/scanner/activate`);
@@ -161,7 +153,7 @@ describe('HttpApiClient requests', () => {
 
   it('keeps unrecognised tag statuses and omits an incomplete emergency contact', async () => {
     const { client } = createClient(() =>
-      jsonResponse(200, { ...validLookupWireBody, tag_status: 'cancelled', ice_phone: null }),
+      jsonResponse(200, { data: { ...riderWireFields, tag_status: 'cancelled', ice_phone: null } }),
     );
 
     const tagLookupResult = await client.lookupTag({ qrId: QR_ID }, credentials);
@@ -179,7 +171,8 @@ describe('HttpApiClient requests', () => {
     const rosterDownload = await client.downloadRoster(credentials);
 
     expect(rosterDownload).toEqual({
-      validUntil: '2026-12-16T10:00:00.000000Z',
+      validUntil: '2026-12-16T10:00:00+00:00',
+      clubName: 'Test Club',
       entries: [
         {
           qrIdHash: 'cd'.repeat(32),
@@ -201,22 +194,18 @@ describe('HttpApiClient requests', () => {
 
   it('refuses redirects on every endpoint so the Authorization header never leaves the origin', async () => {
     const { client, recordedRequests } = createClient(
-      () =>
-        jsonResponse(201, { scanner_uuid: 'uuid-1', authentication_token: syntheticBearerValue }),
+      () => jsonResponse(201, validActivateWireBody),
       () => jsonResponse(200, validLookupWireBody),
       () => jsonResponse(200, validRosterWireBody),
-      () => jsonResponse(403, {}),
-      () => jsonResponse(200, {}),
     );
 
     await client.activateDevice({ activationCode: 'A', deviceName: 'iPhone', platform: 'ios' });
     await client.lookupTag({ qrId: QR_ID }, credentials);
     await client.downloadRoster(credentials);
-    await client.lookupTag({ qrId: QR_ID }, credentials).catch(() => undefined);
 
-    expect(recordedRequests).toHaveLength(5);
+    expect(recordedRequests).toHaveLength(3);
     expect(recordedRequests.map((recordedRequest) => recordedRequest.redirect)).toEqual(
-      Array(5).fill('error'),
+      Array(3).fill('error'),
     );
   });
 });
@@ -319,48 +308,43 @@ describe('HttpApiClient timeouts and cancellation', () => {
   });
 });
 
-describe('HttpApiClient error mapping (ASSUMED table)', () => {
+describe('HttpApiClient error mapping (verified from backend source 2026-12-17)', () => {
   const activate = (client: HttpApiClient) =>
     client.activateDevice({ activationCode: 'ABC', deviceName: 'iPhone', platform: 'ios' });
   const lookup = (client: HttpApiClient) => client.lookupTag({ qrId: QR_ID }, credentials);
   const roster = (client: HttpApiClient) => client.downloadRoster(credentials);
+  const activationRejectedBody = {
+    message: 'The given data was invalid.',
+    errors: {
+      activation_code: ['This activation code is invalid, expired, or already used.'],
+    },
+  };
 
   it.each([
-    ['activate', activate, 401, undefined, ActivationCodeRejectedError],
-    ['activate', activate, 403, undefined, ActivationCodeRejectedError],
-    ['activate', activate, 404, undefined, ActivationCodeRejectedError],
+    ['activate', activate, 422, activationRejectedBody, ActivationCodeRejectedError],
+    ['activate', activate, 429, { message: 'Too Many Attempts.' }, ActivationRateLimitedError],
+    // The backend never sends these on activate; a 404 is a wrong URL, never "code rejected".
+    ['activate', activate, 404, { message: 'Not Found' }, ContractError],
     ['activate', activate, 404, '<html>Tunnel not found</html>', ContractError],
     ['activate', activate, 404, '', ContractError],
-    [
-      'activate',
-      activate,
-      422,
-      { message: 'The given data was invalid.' },
-      ActivationCodeRejectedError,
-    ],
-    ['activate', activate, 410, undefined, ActivationCodeExpiredError],
-    [
-      'activate',
-      activate,
-      422,
-      { message: 'The activation code has expired.' },
-      ActivationCodeExpiredError,
-    ],
-    ['activate', activate, 403, { code: 'activation_code_expired' }, ActivationCodeExpiredError],
-    ['activate', activate, 401, { error: 'activation_code_expired' }, ActivationCodeExpiredError],
+    ['activate', activate, 401, undefined, ContractError],
+    ['activate', activate, 410, undefined, ContractError],
     ['activate', activate, 400, undefined, ContractError],
-    ['activate', activate, 429, undefined, NetworkError],
     ['activate', activate, 500, undefined, NetworkError],
-    ['lookup', lookup, 401, undefined, DeviceRevokedError],
-    ['lookup', lookup, 404, { message: 'Not found.' }, TagNotFoundError],
+    ['lookup', lookup, 401, { message: 'Scanner authentication required.' }, DeviceRevokedError],
+    ['lookup', lookup, 401, { message: 'Scanner is not authorized.' }, DeviceRevokedError],
+    ['lookup', lookup, 403, { message: 'This club is not active.' }, ClubInactiveError],
+    ['lookup', lookup, 404, { message: 'Tag not found.' }, TagNotFoundError],
+    ['lookup', lookup, 422, { message: 'The qr id field is invalid.' }, ContractError],
     ['lookup', lookup, 408, undefined, NetworkError],
     ['lookup', lookup, 429, undefined, NetworkError],
     ['lookup', lookup, 500, undefined, NetworkError],
     ['lookup', lookup, 503, '<html>maintenance</html>', NetworkError],
     ['lookup', lookup, 418, undefined, ContractError],
-    ['roster', roster, 401, undefined, DeviceRevokedError],
-    ['roster', roster, 403, undefined, DeviceRevokedError],
+    ['roster', roster, 401, { message: 'Scanner is not authorized.' }, DeviceRevokedError],
+    ['roster', roster, 403, { message: 'This club is not active.' }, ClubInactiveError],
     ['roster', roster, 404, undefined, ContractError],
+    ['roster', roster, 429, undefined, NetworkError],
     ['roster', roster, 502, undefined, NetworkError],
   ] as const)(
     '%s HTTP %i (body %j) rejects with %p',
@@ -378,7 +362,17 @@ describe('HttpApiClient error mapping (ASSUMED table)', () => {
     },
   );
 
-  it.each([401, 403, 404, 410, 422])(
+  it('flags a throttled 429 as rate limited, on every endpoint, for the retry copy', async () => {
+    const { client } = createClient(
+      () => jsonResponse(429, {}),
+      () => jsonResponse(429, {}),
+    );
+
+    await expect(lookup(client)).rejects.toMatchObject({ failureKind: 'rate_limited' });
+    await expect(roster(client)).rejects.toMatchObject({ failureKind: 'rate_limited' });
+  });
+
+  it.each([401, 403, 404, 410, 422, 429])(
     'never turns an activation HTTP %i into a wipe (DeviceRevokedError)',
     async (httpStatus) => {
       const { client } = createClient(() => jsonResponse(httpStatus, {}));
@@ -386,152 +380,14 @@ describe('HttpApiClient error mapping (ASSUMED table)', () => {
       const error = await activate(client).catch((caughtError: unknown) => caughtError);
 
       expect(error).not.toBeInstanceOf(DeviceRevokedError);
-      expect(
-        error instanceof ActivationCodeRejectedError || error instanceof ActivationCodeExpiredError,
-      ).toBe(true);
     },
   );
 
-  describe('lookup 403 re-check via GET /scanner/roster', () => {
-    it.each([401, 403])(
-      'wipes (DeviceRevokedError) when the roster re-check returns %i',
-      async (recheckStatus) => {
-        const { client, recordedRequests } = createClient(
-          () => jsonResponse(403, {}),
-          () => jsonResponse(recheckStatus, {}),
-        );
+  it('never reads the error body and makes exactly one request on a lookup 403 (no re-check)', async () => {
+    const { client, recordedRequests } = createClient(() => jsonResponse(403, {}));
 
-        await expect(lookup(client)).rejects.toBeInstanceOf(DeviceRevokedError);
-        expect(recordedRequests).toHaveLength(2);
-        expect(recordedRequests[1].url).toBe(`${API_BASE_URL}/api/v1/scanner/roster`);
-        expect(recordedRequests[1].method).toBe('GET');
-        expect(recordedRequests[1].headers.Authorization).toBe(`Bearer ${syntheticBearerValue}`);
-      },
-    );
-
-    it.each([
-      ['a successful roster', () => jsonResponse(200, validRosterWireBody)],
-      ['a 500 roster', () => jsonResponse(500, {})],
-      ['a 404 roster', () => jsonResponse(404, {})],
-      ['a failed connection', () => Promise.reject(new TypeError('Network request failed'))],
-    ])('treats the tag as unknown (TagNotFoundError) after %s', async (_description, responder) => {
-      const { client, recordedRequests } = createClient(() => jsonResponse(403, {}), responder);
-
-      const error = await lookup(client).catch((caughtError: unknown) => caughtError);
-
-      expect(error).toBeInstanceOf(TagNotFoundError);
-      expect(error).not.toBeInstanceOf(DeviceRevokedError);
-      expect(recordedRequests).toHaveLength(2);
-    });
-
-    it.each([
-      [403, DeviceRevokedError],
-      [401, DeviceRevokedError],
-      [200, TagNotFoundError],
-    ] as const)(
-      'resolves a re-check HTTP %i from the status alone, aborting instead of reading the body',
-      async (recheckStatus, expectedErrorClass) => {
-        const { response, readBody } = statusOnlyResponse(recheckStatus);
-        const { client, recordedRequests } = createClient(
-          () => jsonResponse(403, {}),
-          () => response,
-        );
-
-        await expect(lookup(client)).rejects.toBeInstanceOf(expectedErrorClass);
-        expect(readBody).not.toHaveBeenCalled();
-        expect(recordedRequests[1].signal?.aborted).toBe(true);
-      },
-    );
-
-    describe('re-check timeout budget', () => {
-      afterEach(() => {
-        jest.useRealTimers();
-      });
-
-      function settle(pendingLookup: Promise<unknown>) {
-        const settledState: { error?: unknown; isSettled: boolean } = { isSettled: false };
-        pendingLookup.then(
-          () => {
-            settledState.isSettled = true;
-          },
-          (error: unknown) => {
-            settledState.error = error;
-            settledState.isSettled = true;
-          },
-        );
-        return settledState;
-      }
-
-      it('gives up on the re-check at exactly 3000 ms and fails safe as TagNotFoundError', async () => {
-        jest.useFakeTimers();
-        const { client, recordedRequests } = createClient(
-          () => jsonResponse(403, {}),
-          neverSettles,
-        );
-
-        const settledState = settle(lookup(client));
-        await jest.advanceTimersByTimeAsync(LOOKUP_FORBIDDEN_RECHECK_TIMEOUT_IN_MILLISECONDS - 1);
-        expect(settledState.isSettled).toBe(false);
-        expect(recordedRequests[1].signal?.aborted).toBe(false);
-
-        await jest.advanceTimersByTimeAsync(1);
-        expect(settledState.isSettled).toBe(true);
-        expect(settledState.error).toBeInstanceOf(TagNotFoundError);
-        expect(settledState.error).not.toBeInstanceOf(DeviceRevokedError);
-        expect(recordedRequests[1].signal?.aborted).toBe(true);
-      });
-
-      it('takes the re-check budget from timeoutInMillisecondsByEndpoint.lookupForbiddenRecheck', async () => {
-        jest.useFakeTimers();
-        const { client } = createClientWithOptions(
-          { timeoutInMillisecondsByEndpoint: { lookupForbiddenRecheck: 50, roster: 10 } },
-          () => jsonResponse(403, {}),
-          neverSettles,
-        );
-
-        const settledState = settle(lookup(client));
-        await jest.advanceTimersByTimeAsync(49);
-        expect(settledState.isSettled).toBe(false);
-        await jest.advanceTimersByTimeAsync(1);
-        expect(settledState.error).toBeInstanceOf(TagNotFoundError);
-      });
-
-      it('bounds a 403 scan by the lookup budget plus the re-check budget (5000 ms)', async () => {
-        jest.useFakeTimers();
-        const lookupBudget = DEFAULT_TIMEOUT_IN_MILLISECONDS_BY_ENDPOINT.lookup;
-        const worstCaseTotal = lookupBudget + LOOKUP_FORBIDDEN_RECHECK_TIMEOUT_IN_MILLISECONDS;
-        expect(worstCaseTotal).toBe(5_000);
-        const { client } = createClient(
-          () =>
-            new Promise<Response>((resolve) => {
-              setTimeout(() => resolve(jsonResponse(403, {})), lookupBudget - 1);
-            }),
-          neverSettles,
-        );
-
-        const settledState = settle(lookup(client));
-        await jest.advanceTimersByTimeAsync(worstCaseTotal - 2);
-        expect(settledState.isSettled).toBe(false);
-        await jest.advanceTimersByTimeAsync(1);
-        expect(settledState.isSettled).toBe(true);
-        expect(settledState.error).toBeInstanceOf(TagNotFoundError);
-      });
-    });
-
-    it('propagates a caller abort during the re-check as RequestCancelledError', async () => {
-      const callerAbortController = new AbortController();
-      const { client } = createClient(
-        () => jsonResponse(403, {}),
-        () => {
-          callerAbortController.abort();
-          return neverSettles();
-        },
-      );
-
-      await expect(
-        client.lookupTag({ qrId: QR_ID }, credentials, callerAbortController.signal),
-      ).rejects.toBeInstanceOf(RequestCancelledError);
-    });
+    await expect(lookup(client)).rejects.toBeInstanceOf(ClubInactiveError);
+    expect(recordedRequests).toHaveLength(1);
   });
 });
 
@@ -556,7 +412,7 @@ describe('HttpApiClient contract errors', () => {
 
   it('reports schema field paths but never response values', async () => {
     const { client } = createClient(() =>
-      jsonResponse(200, { ...validLookupWireBody, rider_name: undefined, club_name: 42 }),
+      jsonResponse(200, { data: { ...riderWireFields, rider_name: undefined, club_name: 42 } }),
     );
 
     const error = (await client
@@ -566,16 +422,17 @@ describe('HttpApiClient contract errors', () => {
     expect(error).toBeInstanceOf(ContractError);
     expect(error.problem).toBe('schema_mismatch');
     expect(error.issues.map((issue) => issue.path.join('.')).sort()).toEqual([
-      'club_name',
-      'rider_name',
+      'data.club_name',
+      'data.rider_name',
     ]);
     expect(error.message).not.toContain('Test Contact');
   });
 
   it.each([
-    ['a non-hex qr_id_hash', { riders: [{ ...validRosterWireBody.riders[0], qr_id_hash: 'zz' }] }],
-    ['a non-ISO valid_until', { valid_until: '16/12/2026' }],
-    ['a missing riders list', { riders: undefined }],
+    ['a non-hex qr_id_hash', { data: [{ ...validRosterWireBody.data[0], qr_id_hash: 'zz' }] }],
+    ['a non-ISO valid_until', { meta: { ...validRosterWireBody.meta, valid_until: '16/12/2026' } }],
+    ['a missing data list', { data: undefined }],
+    ['an unwrapped roster', { data: undefined, riders: validRosterWireBody.data }],
   ])('rejects a roster with %s', async (_description, rosterOverrides) => {
     const { client } = createClient(() =>
       jsonResponse(200, { ...validRosterWireBody, ...rosterOverrides }),
@@ -586,7 +443,31 @@ describe('HttpApiClient contract errors', () => {
 
   it('rejects an activation response without a scanner UUID', async () => {
     const { client } = createClient(() =>
-      jsonResponse(200, { authentication_token: syntheticBearerValue }),
+      jsonResponse(200, { data: { authentication_token: syntheticBearerValue } }),
+    );
+
+    await expect(
+      client.activateDevice({ activationCode: 'A', deviceName: 'iPhone', platform: 'ios' }),
+    ).rejects.toBeInstanceOf(ContractError);
+  });
+});
+
+describe('HttpApiClient activation response tolerance', () => {
+  it('still activates when the response has no club_name (the code is already spent)', async () => {
+    const { client } = createClient(() =>
+      jsonResponse(201, {
+        data: { scanner_uuid: 'uuid-1', authentication_token: syntheticBearerValue },
+      }),
+    );
+
+    await expect(
+      client.activateDevice({ activationCode: 'A', deviceName: 'iPhone', platform: 'ios' }),
+    ).resolves.toEqual({ scannerUuid: 'uuid-1', authenticationToken: syntheticBearerValue });
+  });
+
+  it('rejects the old unwrapped activation response', async () => {
+    const { client } = createClient(() =>
+      jsonResponse(201, { scanner_uuid: 'uuid-1', authentication_token: syntheticBearerValue }),
     );
 
     await expect(

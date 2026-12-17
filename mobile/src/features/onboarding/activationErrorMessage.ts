@@ -1,17 +1,18 @@
 // Plain-language messages for a failed activation (plan Decisions "Error mapping"). They never
 // quote the error itself: messages can hold URLs, HTTP details or server text.
 import {
-  ActivationCodeExpiredError,
   ActivationCodeRejectedError,
+  ActivationRateLimitedError,
   ApiError,
   NetworkError,
   type NetworkFailureKind,
 } from '../../api/errors';
 
+// The backend answers every bad code (malformed, unknown, used, revoked, expired) with one identical
+// 422, so the copy covers all causes.
 export const ACTIVATION_CODE_REJECTED_MESSAGE =
-  'That code wasn’t recognised. Check it and try again.';
-export const ACTIVATION_CODE_EXPIRED_MESSAGE =
-  'That code has expired. Ask your platform admin for a new one.';
+  'That code isn’t valid, has expired or was already used. Ask your platform admin for a new one.';
+export const ACTIVATION_RATE_LIMITED_MESSAGE = 'Too many tries. Wait a minute and try again.';
 export const SERVER_UNREACHABLE_MESSAGE =
   'Couldn’t reach the server. Check your connection and try again.';
 // A timeout or dropped connection may have lost the response after the backend spent the
@@ -25,7 +26,7 @@ const FAILURE_KINDS_THAT_MAY_HAVE_LOST_THE_RESPONSE: ReadonlySet<NetworkFailureK
 ]);
 
 /**
- * Rejected and expired codes get their own message; every other API failure (network, timeout,
+ * Rejected codes and throttling (429) get their own messages; every other API failure (network, timeout,
  * server error, unexpected response) reads as "couldn’t reach the server", plus a hint to ask for a
  * new code when the response may have been lost. Anything else failed on the device itself (e.g.
  * the encrypted database), so the user is told to try again.
@@ -33,7 +34,7 @@ const FAILURE_KINDS_THAT_MAY_HAVE_LOST_THE_RESPONSE: ReadonlySet<NetworkFailureK
 export function describeActivationError(activationError: unknown): string {
   if (activationError instanceof ActivationCodeRejectedError)
     return ACTIVATION_CODE_REJECTED_MESSAGE;
-  if (activationError instanceof ActivationCodeExpiredError) return ACTIVATION_CODE_EXPIRED_MESSAGE;
+  if (activationError instanceof ActivationRateLimitedError) return ACTIVATION_RATE_LIMITED_MESSAGE;
   if (
     activationError instanceof NetworkError &&
     FAILURE_KINDS_THAT_MAY_HAVE_LOST_THE_RESPONSE.has(activationError.failureKind)

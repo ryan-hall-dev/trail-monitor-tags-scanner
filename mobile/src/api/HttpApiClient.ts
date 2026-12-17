@@ -18,10 +18,7 @@ import {
   NetworkError,
   RequestCancelledError,
   resolveHttpFailureOutcome,
-  resolveLookupForbiddenRecheck,
   type ApiEndpointName,
-  type HttpFailureOutcomeForEndpoint,
-  type HttpFailureOutcomeWithoutRecheck,
 } from './errors';
 import {
   activateResponseSchema,
@@ -29,25 +26,17 @@ import {
   buildActivateRequestWireBody,
   buildLookupRequestWireBody,
   lookupResponseSchema,
-  parseApiErrorBody,
   rosterResponseSchema,
 } from './schemas';
-
-// The status-only roster request that decides a lookup 403 (see resolveLookupForbiddenRecheck).
-// Its own short budget keeps a 403 scan to lookup + re-check (2 s + 3 s) at worst.
-export const LOOKUP_FORBIDDEN_RECHECK_TIMEOUT_IN_MILLISECONDS = 3_000;
-
-export type TimeoutBudgetName = ApiEndpointName | 'lookupForbiddenRecheck';
 
 // Plan Decisions "Timeouts" / "Sync": lookup 2 s (then the offline roster), activate 10 s,
 // roster 15 s. The timeout covers the whole exchange, including reading the body.
 export const DEFAULT_TIMEOUT_IN_MILLISECONDS_BY_ENDPOINT: Readonly<
-  Record<TimeoutBudgetName, number>
+  Record<ApiEndpointName, number>
 > = {
   lookup: 2_000,
   activate: 10_000,
   roster: 15_000,
-  lookupForbiddenRecheck: LOOKUP_FORBIDDEN_RECHECK_TIMEOUT_IN_MILLISECONDS,
 };
 
 // An origin with an optional path prefix, without query, fragment or trailing slash. Checked with
@@ -58,7 +47,7 @@ export interface HttpApiClientOptions {
   // e.g. https://tags.example.com. The client appends the contract paths (/api/v1/...).
   apiBaseUrl: string;
   fetchImplementation?: typeof fetch;
-  timeoutInMillisecondsByEndpoint?: Partial<Record<TimeoutBudgetName, number>>;
+  timeoutInMillisecondsByEndpoint?: Partial<Record<ApiEndpointName, number>>;
 }
 
 interface HttpRequestDescription {
@@ -67,11 +56,6 @@ interface HttpRequestDescription {
   wireBody?: object;
   authenticationToken?: string;
   signal?: AbortSignal;
-  // Overrides the endpoint's default budget for this one request.
-  timeoutInMilliseconds?: number;
-  // false: resolve as soon as the status is known and abort the request instead of downloading
-  // the body (responseText is then ''). Defaults to true.
-  readBody?: boolean;
 }
 
 interface HttpExchangeResult {
@@ -107,7 +91,7 @@ export function normalizeApiBaseUrl(rawApiBaseUrl: string): string {
 export class HttpApiClient implements ApiClient {
   private readonly apiBaseUrl: string;
   private readonly fetchImplementation: typeof fetch;
-  private readonly timeoutInMillisecondsByEndpoint: Readonly<Record<TimeoutBudgetName, number>>;
+  private readonly timeoutInMillisecondsByEndpoint: Readonly<Record<ApiEndpointName, number>>;
 
   constructor(options: HttpApiClientOptions) {
     this.apiBaseUrl = normalizeApiBaseUrl(options.apiBaseUrl);
@@ -128,12 +112,7 @@ export class HttpApiClient implements ApiClient {
       wireBody: buildActivateRequestWireBody(request),
       signal,
     });
-    return this.parseResponse(
-      'activate',
-      exchangeResult,
-      resolveHttpFailureOutcomeOrSuccess('activate', exchangeResult),
-      activateResponseSchema,
-    );
+    return this.parseResponse('activate', exchangeResult, activateResponseSchema);
   }
 
   async lookupTag(
@@ -148,11 +127,7 @@ export class HttpApiClient implements ApiClient {
       authenticationToken: credentials.authenticationToken,
       signal,
     });
-    const outcome = resolveHttpFailureOutcomeOrSuccess('lookup', exchangeResult);
-    if (outcome === 'recheck_device_access') {
-      throw await this.recheckDeviceAccessAfterLookupForbidden(credentials, signal);
-    }
-    return this.parseResponse('lookup', exchangeResult, outcome, lookupResponseSchema);
+    return this.parseResponse('lookup', exchangeResult, lookupResponseSchema);
   }
 
   async downloadRoster(credentials: ApiCredentials, signal?: AbortSignal): Promise<RosterDownload> {
@@ -162,52 +137,17 @@ export class HttpApiClient implements ApiClient {
       authenticationToken: credentials.authenticationToken,
       signal,
     });
-    return this.parseResponse(
-      'roster',
-      exchangeResult,
-      resolveHttpFailureOutcomeOrSuccess('roster', exchangeResult),
-      rosterResponseSchema,
-    );
-  }
-
-  // A lookup 403 alone is ambiguous (revoked device vs. a tag we may not see), so the roster
-  // endpoint's status decides whether to wipe. See resolveLookupForbiddenRecheck. Only the
-  // status is needed, so the roster body (every rider's details) is never downloaded.
-  private async recheckDeviceAccessAfterLookupForbidden(
-    credentials: ApiCredentials,
-    signal: AbortSignal | undefined,
-  ): Promise<Error> {
-    let recheckResult: { httpStatus: number } | 'request_failed';
-    try {
-      const recheckExchange = await this.exchange({
-        endpointName: 'roster',
-        method: 'GET',
-        authenticationToken: credentials.authenticationToken,
-        signal,
-        timeoutInMilliseconds: this.timeoutInMillisecondsByEndpoint.lookupForbiddenRecheck,
-        readBody: false,
-      });
-      recheckResult = { httpStatus: recheckExchange.httpStatus };
-    } catch (error) {
-      if (error instanceof RequestCancelledError) return error;
-      recheckResult = 'request_failed';
-    }
-    const recheckError = resolveLookupForbiddenRecheck(recheckResult);
-    logger.warn('api.lookup_forbidden_rechecked', {
-      recheckHttpStatus:
-        recheckResult === 'request_failed' ? 'request_failed' : recheckResult.httpStatus,
-      resolvedAs: recheckError.code,
-    });
-    return recheckError;
+    return this.parseResponse('roster', exchangeResult, rosterResponseSchema);
   }
 
   private parseResponse<ParsedResponse>(
     endpointName: ApiEndpointName,
     exchangeResult: HttpExchangeResult,
-    outcome: HttpFailureOutcomeWithoutRecheck | 'success',
     responseSchema: ZodType<ParsedResponse>,
   ): ParsedResponse {
-    if (outcome !== 'success') {
+    // Failure bodies are never read: the status alone decides (they carry nothing the app needs).
+    if (!isSuccessStatus(exchangeResult.httpStatus)) {
+      const outcome = resolveHttpFailureOutcome(endpointName, exchangeResult.httpStatus);
       throw createApiErrorForOutcome(endpointName, outcome, exchangeResult.httpStatus);
     }
     const responseBody = parseJsonResponseText(exchangeResult.responseText);
@@ -238,7 +178,7 @@ export class HttpApiClient implements ApiClient {
   // One request with its own AbortController, aborted by the timeout or the caller's signal. The
   // race guarantees the timeout even if a fetch implementation ignores the abort signal.
   private async exchange(requestDescription: HttpRequestDescription): Promise<HttpExchangeResult> {
-    const { endpointName, signal: callerSignal, timeoutInMilliseconds } = requestDescription;
+    const { endpointName, signal: callerSignal } = requestDescription;
     if (callerSignal?.aborted) throw new RequestCancelledError(endpointName);
 
     const requestAbortController = new AbortController();
@@ -254,7 +194,7 @@ export class HttpApiClient implements ApiClient {
     const timeoutHandle = setTimeout(() => {
       didTimeOut = true;
       abortRequest();
-    }, timeoutInMilliseconds ?? this.timeoutInMillisecondsByEndpoint[endpointName]);
+    }, this.timeoutInMillisecondsByEndpoint[endpointName]);
     callerSignal?.addEventListener('abort', abortRequest);
 
     try {
@@ -276,13 +216,7 @@ export class HttpApiClient implements ApiClient {
     requestDescription: HttpRequestDescription,
     requestAbortController: AbortController,
   ): Promise<HttpExchangeResult> {
-    const {
-      endpointName,
-      method,
-      wireBody,
-      authenticationToken,
-      readBody = true,
-    } = requestDescription;
+    const { endpointName, method, wireBody, authenticationToken } = requestDescription;
     const requestHeaders: Record<string, string> = { Accept: 'application/json' };
     if (wireBody !== undefined) requestHeaders['Content-Type'] = 'application/json';
     if (authenticationToken !== undefined) {
@@ -299,25 +233,6 @@ export class HttpApiClient implements ApiClient {
         redirect: 'error',
       },
     );
-    if (!readBody) {
-      requestAbortController.abort();
-      return { httpStatus: response.status, responseText: '' };
-    }
     return { httpStatus: response.status, responseText: await response.text() };
   }
-}
-
-function resolveHttpFailureOutcomeOrSuccess<EndpointName extends ApiEndpointName>(
-  endpointName: EndpointName,
-  exchangeResult: HttpExchangeResult,
-): HttpFailureOutcomeForEndpoint<EndpointName> | 'success' {
-  if (isSuccessStatus(exchangeResult.httpStatus)) return 'success';
-  const errorBody = parseJsonResponseText(exchangeResult.responseText);
-  // An empty body counts as not JSON: it cannot be the JSON error Laravel sends.
-  const responseBodyIsJson = errorBody !== undefined && errorBody !== RESPONSE_BODY_IS_NOT_JSON;
-  return resolveHttpFailureOutcome(endpointName, {
-    httpStatus: exchangeResult.httpStatus,
-    responseBodyIsJson,
-    errorBody: responseBodyIsJson ? parseApiErrorBody(errorBody) : undefined,
-  });
 }

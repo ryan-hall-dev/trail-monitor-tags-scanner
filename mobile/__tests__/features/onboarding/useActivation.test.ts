@@ -1,7 +1,7 @@
 import { act, renderHook } from '@testing-library/react-native';
 
 import { getSharedApiClient } from '../../../src/api/createApiClient';
-import { ActivationCodeExpiredError } from '../../../src/api/errors';
+import { ActivationCodeRejectedError } from '../../../src/api/errors';
 import { useActivation } from '../../../src/features/onboarding/useActivation';
 import { activateDevice } from '../../../src/session/deviceSession';
 
@@ -50,14 +50,14 @@ describe('useActivation', () => {
   });
 
   it('turns a failure into a message and allows another attempt', async () => {
-    activateDeviceMock.mockRejectedValueOnce(new ActivationCodeExpiredError(410));
+    activateDeviceMock.mockRejectedValueOnce(new ActivationCodeRejectedError(422));
     const { result } = await renderHook(() => useActivation());
     await act(async () => result.current.updateActivationCode('AB-12'));
     await act(async () => {
       expect(await result.current.submitActivation()).toBe(false);
     });
     expect(result.current.errorMessage).toBe(
-      'That code has expired. Ask your platform admin for a new one.',
+      'That code isn’t valid, has expired or was already used. Ask your platform admin for a new one.',
     );
     expect(result.current.canSubmit).toBe(true);
 

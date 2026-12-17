@@ -3,7 +3,12 @@
 export type ScanStatus = 'valid' | 'expired' | 'revoked' | 'unable_to_verify' | 'invalid_qr';
 
 export type UnableToVerifyReason =
-  'unknown_tag' | 'roster_expired' | 'no_roster' | 'connection_failed' | 'unrecognised_status';
+  | 'unknown_tag'
+  | 'roster_expired'
+  | 'no_roster'
+  | 'connection_failed'
+  | 'unrecognised_status'
+  | 'club_inactive';
 
 export type VerificationSource = 'online' | 'offline';
 

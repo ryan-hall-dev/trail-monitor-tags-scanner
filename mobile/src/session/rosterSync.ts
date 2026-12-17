@@ -10,7 +10,8 @@
 // its session discards its result and leaves the store alone (the wipe already reset it).
 //
 // Errors: only NetworkError is retried (bounded, with backoff); a ContractError (bad response
-// shape) would fail the same way again. DeviceRevokedError (roster 401/403) is never retried and
+// shape) would fail the same way again. ClubInactiveError (roster 403) is not retried and does not
+// wipe: the sync fails and Settings explains it. DeviceRevokedError (roster 401) is never retried and
 // wipes the device as revoked, but only while the run's session generation is still current, so a
 // stale run can never wipe a newer session. RequestCancelledError is never retried. Not activated
 // (no credentials, or credentials of an activation that has not finished) skips quietly. The 15 s
@@ -208,8 +209,7 @@ export function createRosterSyncController(
     capturedGeneration: number,
   ): Promise<SyncOutcome> {
     const syncedAt = now().toISOString();
-    // An empty roster carries no club name: keep the known one so it survives a relaunch.
-    const clubName = rosterDownload.entries[0]?.clubName ?? getSessionState().clubName;
+    const { clubName } = rosterDownload;
     // No await between this check and queueing the write: a wipe that starts later deletes the
     // database after this write in queue order.
     if (!isSessionGenerationCurrent(capturedGeneration)) return 'discarded_stale_session';
@@ -219,7 +219,7 @@ export function createRosterSyncController(
       clubName,
     });
     if (!isSessionGenerationCurrent(capturedGeneration)) return 'discarded_stale_session';
-    if (clubName !== undefined) getSessionState().setClubName(clubName);
+    getSessionState().setClubName(clubName);
     getSessionState().updateRosterSyncStatus({
       state: 'idle',
       lastSyncedAt: syncedAt,

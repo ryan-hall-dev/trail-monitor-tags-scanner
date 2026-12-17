@@ -2,6 +2,7 @@ import type { NetworkState } from 'expo-network';
 
 import type { ApiClient, ApiCredentials, RosterDownload } from '../../../src/api/ApiClient';
 import {
+  ClubInactiveError,
   ContractError,
   DeviceRevokedError,
   NetworkError,
@@ -55,6 +56,7 @@ const SAMPLE_ROSTER_ENTRY: RosterEntry = {
 };
 const SAMPLE_ROSTER_DOWNLOAD: RosterDownload = {
   validUntil: '2026-12-20T00:00:00.000Z',
+  clubName: 'Club A',
   entries: [SAMPLE_ROSTER_ENTRY],
 };
 const OLD_ROSTER_ENTRY: RosterEntry = { ...SAMPLE_ROSTER_ENTRY, qrIdHash: 'b'.repeat(64) };
@@ -232,10 +234,13 @@ describe('rosterSync', () => {
       });
     });
 
-    it('stores an empty roster and keeps the known club name, also for the next launch', async () => {
+    it('stores an empty roster with the club name from meta, also for the next launch', async () => {
       const { controller, downloadRoster } = createController();
-      getSessionState().setClubName('Club A');
-      downloadRoster.mockResolvedValue({ validUntil: '2026-12-20T00:00:00.000Z', entries: [] });
+      downloadRoster.mockResolvedValue({
+        validUntil: '2026-12-20T00:00:00.000Z',
+        clubName: 'Club A',
+        entries: [],
+      });
 
       await expect(controller.syncNow('manual')).resolves.toBe('synced');
 
@@ -243,16 +248,6 @@ describe('rosterSync', () => {
       // A relaunch reads the club name from the roster meta.
       resetSessionStoreForTests();
       await expect(getRosterMeta()).resolves.toMatchObject({ clubName: 'Club A' });
-    });
-
-    it('stores an empty roster without a club name when none is known', async () => {
-      const { controller, downloadRoster } = createController();
-      downloadRoster.mockResolvedValue({ validUntil: '2026-12-20T00:00:00.000Z', entries: [] });
-
-      await expect(controller.syncNow('manual')).resolves.toBe('synced');
-
-      await expect(getRosterMeta()).resolves.toMatchObject({ clubName: undefined });
-      expect(getSessionState().clubName).toBeUndefined();
     });
 
     it('clears a previous error once a sync succeeds', async () => {
@@ -501,6 +496,27 @@ describe('rosterSync', () => {
         expect(sqliteAdapter.databaseFileExists(DATABASE_FILE_NAME)).toBe(false);
       },
     );
+
+    it('never retries an inactive club, keeps the device and the stored roster, and reports it', async () => {
+      const { controller, downloadRoster, immediateScheduler } = createController();
+      await replaceRoster([OLD_ROSTER_ENTRY], {
+        validUntil: '2026-12-20T00:00:00.000Z',
+        syncedAt: '2026-12-14T10:00:00.000Z',
+      });
+      downloadRoster.mockRejectedValue(new ClubInactiveError('roster', 403));
+
+      await expect(controller.syncNow('manual')).resolves.toBe('failed');
+
+      expect(downloadRoster).toHaveBeenCalledTimes(1);
+      expect(immediateScheduler.requestedDelays).toEqual([]);
+      expect(getSessionState().activationState).toBe('activated');
+      expect(getSessionState().rosterSyncStatus).toMatchObject({
+        state: 'error',
+        lastErrorKind: 'ClubInactiveError',
+      });
+      expect(await loadDeviceCredentials()).not.toBeNull();
+      await expect(getRosterMeta()).resolves.not.toBeNull();
+    });
 
     it('never retries a cancellation (stop) and returns to idle', async () => {
       const { controller, downloadRoster } = createController();

@@ -33,6 +33,7 @@ describe('describeSyncError', () => {
   it.each([
     ['NetworkError', 'Couldn’t reach Trail Monitor Tags. Check the connection and try again.'],
     ['ContractError', 'The server sent an unexpected reply. Try again later.'],
+    ['ClubInactiveError', 'This club isn’t active. Ask your platform admin.'],
     ['DatabaseWipedError', 'Sync didn’t finish. Try again.'],
     [undefined, 'Sync didn’t finish. Try again.'],
   ])('describes %s', (lastErrorKind, expectedText) => {

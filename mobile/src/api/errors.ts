@@ -3,6 +3,7 @@
 // - NetworkError / ContractError: fall back to the offline roster.
 // - TagNotFoundError: Unable to verify (unknown tag), no fallback.
 // - DeviceRevokedError: the only error that leads to a device wipe.
+// - ClubInactiveError: the club is switched off on the platform; never wipes, never uses the roster.
 // - ActivationCode*Error: shown on the activation screen; they never wipe.
 // Messages never quote request or response content (they could hold personal data).
 
@@ -21,11 +22,12 @@ export class ActivationCodeRejectedError extends ApiError {
   }
 }
 
-export class ActivationCodeExpiredError extends ApiError {
-  readonly code = 'ACTIVATION_CODE_EXPIRED';
+// Activate is throttled (5 per minute per IP). Not a network failure and not a code rejection.
+export class ActivationRateLimitedError extends ApiError {
+  readonly code = 'ACTIVATION_RATE_LIMITED';
   constructor(readonly httpStatus: number) {
-    super(`The activation code has expired (HTTP ${httpStatus}).`);
-    this.name = 'ActivationCodeExpiredError';
+    super(`Activation was rate limited (HTTP ${httpStatus}).`);
+    this.name = 'ActivationRateLimitedError';
   }
 }
 
@@ -39,6 +41,19 @@ export class DeviceRevokedError extends ApiError {
       `The backend rejected this device's credentials on ${endpointName} (HTTP ${httpStatus}).`,
     );
     this.name = 'DeviceRevokedError';
+  }
+}
+
+// The device's club is not active (middleware 403). The device itself is still authorised, so this
+// never wipes.
+export class ClubInactiveError extends ApiError {
+  readonly code = 'CLUB_INACTIVE';
+  constructor(
+    readonly endpointName: ApiEndpointName,
+    readonly httpStatus: number,
+  ) {
+    super(`The club is not active (${endpointName}, HTTP ${httpStatus}).`);
+    this.name = 'ClubInactiveError';
   }
 }
 
@@ -100,134 +115,72 @@ export class RequestCancelledError extends ApiError {
 }
 
 // ---------------------------------------------------------------------------------------------
-// The mapping table. ASSUMED until the live contract check (plan task 6.1): dad has not sent any
-// error examples, so statuses and the expiry signal below are our best guess at a Laravel API.
+// The mapping table. Verified from the backend source on 2026-12-17; the live run (plan task 6.1)
+// still has to confirm it against the deployed platform.
+// - activate: only 422 (bad format, unknown, used, revoked or expired code: one identical body, so
+//   the app cannot tell the causes apart) and 429 (throttle). A 404 means a wrong URL.
+// - lookup / roster (scanner middleware): 401 = missing/unknown token or revoked device; 403 = the
+//   club is inactive (not a revoked device). A revoked TAG is a 200 with tag_status 'revoked'.
+// - lookup 404 = unknown tag or another club's tag (indistinguishable).
+// - 429 anywhere else, 5xx and 408 = temporary failure (offline fallback / retry later).
+// - Anything else is an unexpected status (ContractError).
 // ---------------------------------------------------------------------------------------------
 
 export type HttpFailureOutcome =
   | 'activation_code_rejected'
-  | 'activation_code_expired'
+  | 'activation_rate_limited'
   | 'device_revoked'
+  | 'club_inactive'
   | 'tag_not_found'
-  // Lookup 403: re-check with GET /scanner/roster before deciding (see resolveLookupForbiddenRecheck).
-  | 'recheck_device_access'
   | 'network_server_error'
   | 'network_rate_limited'
   | 'unexpected_status';
 
-// Only lookup can ask for the re-check; the types keep activate and roster from ever returning it.
-export type HttpFailureOutcomeForEndpoint<EndpointName extends ApiEndpointName> =
-  EndpointName extends 'lookup' ? HttpFailureOutcome : HttpFailureOutcomeWithoutRecheck;
-
-export type HttpFailureOutcomeWithoutRecheck = Exclude<HttpFailureOutcome, 'recheck_device_access'>;
-
-// ASSUMED
 const HTTP_FAILURE_OUTCOME_BY_ENDPOINT_AND_STATUS: {
-  readonly [EndpointName in ApiEndpointName]: Readonly<
-    Partial<Record<number, HttpFailureOutcomeForEndpoint<EndpointName>>>
-  >;
+  readonly [EndpointName in ApiEndpointName]: Readonly<Partial<Record<number, HttpFailureOutcome>>>;
 } = {
   activate: {
-    401: 'activation_code_rejected',
-    403: 'activation_code_rejected',
-    404: 'activation_code_rejected',
-    410: 'activation_code_expired',
     422: 'activation_code_rejected',
+    429: 'activation_rate_limited',
   },
   lookup: {
     401: 'device_revoked',
-    403: 'recheck_device_access',
+    403: 'club_inactive',
     404: 'tag_not_found',
   },
   roster: {
     401: 'device_revoked',
-    403: 'device_revoked',
+    403: 'club_inactive',
   },
 };
 
-// ASSUMED: dad's error JSON shape is unknown. A body code like `activation_code_expired` or a
-// message mentioning expiry upgrades a rejected activation code to an expired one.
-const ACTIVATION_CODE_EXPIRED_BODY_PATTERN = /expired/i;
-
-export interface ParsedApiErrorBody {
-  message?: string;
-  errorCode?: string;
-}
-
-function mentionsActivationCodeExpiry(errorBody: ParsedApiErrorBody | undefined): boolean {
-  if (errorBody === undefined) return false;
-  return [errorBody.errorCode, errorBody.message].some(
-    (text) => text !== undefined && ACTIVATION_CODE_EXPIRED_BODY_PATTERN.test(text),
-  );
-}
-
-// ASSUMED: Laravel answers `Accept: application/json` with a JSON body, even for a 404. A non-JSON
-// activate 404 (e.g. a dead tunnel's HTML page or a missing route) says nothing about the code, so
-// it is an unexpected status ("couldn't reach the server"), never "code not recognised".
-const ACTIVATE_STATUSES_THAT_NEED_A_JSON_BODY_TO_REJECT_THE_CODE: ReadonlySet<number> = new Set([
-  404,
-]);
-
-export interface HttpFailureResponse {
-  httpStatus: number;
-  responseBodyIsJson: boolean;
-  errorBody?: ParsedApiErrorBody;
-}
-
-// ASSUMED
-export function resolveHttpFailureOutcome<EndpointName extends ApiEndpointName>(
-  endpointName: EndpointName,
-  { httpStatus, responseBodyIsJson, errorBody }: HttpFailureResponse,
-): HttpFailureOutcomeForEndpoint<EndpointName> {
-  if (
-    endpointName === 'activate' &&
-    !responseBodyIsJson &&
-    ACTIVATE_STATUSES_THAT_NEED_A_JSON_BODY_TO_REJECT_THE_CODE.has(httpStatus)
-  ) {
-    return 'unexpected_status';
-  }
-  const tableOutcome: HttpFailureOutcomeForEndpoint<EndpointName> | undefined =
-    HTTP_FAILURE_OUTCOME_BY_ENDPOINT_AND_STATUS[endpointName][httpStatus];
-  if (tableOutcome !== undefined && tableOutcome !== 'activation_code_rejected') {
-    return tableOutcome;
-  }
-  // Every fallback below is valid for any endpoint; TypeScript cannot narrow the generic
-  // conditional type on its own.
-  return resolveFallbackOutcome(
-    tableOutcome,
-    httpStatus,
-    errorBody,
-  ) as HttpFailureOutcomeForEndpoint<EndpointName>;
-}
-
-function resolveFallbackOutcome(
-  tableOutcome: 'activation_code_rejected' | undefined,
+export function resolveHttpFailureOutcome(
+  endpointName: ApiEndpointName,
   httpStatus: number,
-  errorBody: ParsedApiErrorBody | undefined,
-): HttpFailureOutcomeWithoutRecheck {
-  if (tableOutcome === 'activation_code_rejected') {
-    return mentionsActivationCodeExpiry(errorBody)
-      ? 'activation_code_expired'
-      : 'activation_code_rejected';
-  }
+): HttpFailureOutcome {
+  const tableOutcome = HTTP_FAILURE_OUTCOME_BY_ENDPOINT_AND_STATUS[endpointName][httpStatus];
+  if (tableOutcome !== undefined) return tableOutcome;
   if (httpStatus >= 500 || httpStatus === 408) return 'network_server_error';
   if (httpStatus === 429) return 'network_rate_limited';
+  // Includes an activate 404 (wrong URL, a dead tunnel's page): "couldn't reach the server", never
+  // "code rejected".
   return 'unexpected_status';
 }
 
-// Turns every outcome except the lookup re-check into the error the caller throws.
 export function createApiErrorForOutcome(
   endpointName: ApiEndpointName,
-  outcome: HttpFailureOutcomeWithoutRecheck,
+  outcome: HttpFailureOutcome,
   httpStatus: number,
 ): ApiError {
   switch (outcome) {
     case 'activation_code_rejected':
       return new ActivationCodeRejectedError(httpStatus);
-    case 'activation_code_expired':
-      return new ActivationCodeExpiredError(httpStatus);
+    case 'activation_rate_limited':
+      return new ActivationRateLimitedError(httpStatus);
     case 'device_revoked':
       return new DeviceRevokedError(endpointName, httpStatus);
+    case 'club_inactive':
+      return new ClubInactiveError(endpointName, httpStatus);
     case 'tag_not_found':
       return new TagNotFoundError(httpStatus);
     case 'network_server_error':
@@ -237,24 +190,4 @@ export function createApiErrorForOutcome(
     case 'unexpected_status':
       return new ContractError(endpointName, 'unexpected_status', { httpStatus });
   }
-}
-
-// ASSUMED. A 403 on lookup may mean "revoked" or just "not your club's tag". The roster re-check
-// decides: only a 401/403 there proves the device is revoked; any other result (success, other
-// status, network failure) means the scan is Unable to verify (unknown tag) and nothing is wiped.
-export function resolveLookupForbiddenRecheck(
-  recheckResult: { httpStatus: number } | 'request_failed',
-): DeviceRevokedError | TagNotFoundError {
-  const LOOKUP_FORBIDDEN_STATUS = 403;
-  if (recheckResult !== 'request_failed') {
-    // The re-check never reads the body; only the status decides.
-    const recheckOutcome = resolveHttpFailureOutcome('roster', {
-      httpStatus: recheckResult.httpStatus,
-      responseBodyIsJson: false,
-    });
-    if (recheckOutcome === 'device_revoked') {
-      return new DeviceRevokedError('lookup', LOOKUP_FORBIDDEN_STATUS);
-    }
-  }
-  return new TagNotFoundError(LOOKUP_FORBIDDEN_STATUS);
 }

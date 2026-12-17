@@ -26,7 +26,8 @@ tags:
 - extendedWaitUntil:
     visible: 'Device activated'
     timeout: 15000
-- assertVisible: 'Your club’s details download in the next step.'
+# The activate response carries club_name, so the subtitle shows before the first roster sync.
+- assertVisible: 'Demo Valley Riders'
 - assertVisible:
     id: 'first-unlock-button'
 - runFlow: _helpers/assert-no-rider-data.yaml

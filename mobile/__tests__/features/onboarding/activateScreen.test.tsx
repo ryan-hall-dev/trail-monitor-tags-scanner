@@ -7,7 +7,7 @@ import ActivateScreen from '../../../app/(onboarding)/activate';
 import type { ApiClient, DeviceActivation } from '../../../src/api/ApiClient';
 import { getSharedApiClient } from '../../../src/api/createApiClient';
 import {
-  ActivationCodeExpiredError,
+  ActivationRateLimitedError,
   ActivationCodeRejectedError,
   ContractError,
   NetworkError,
@@ -154,12 +154,12 @@ describe('Activate screen', () => {
     [
       'rejected',
       new ActivationCodeRejectedError(422),
-      'That code wasn’t recognised. Check it and try again.',
+      'That code isn’t valid, has expired or was already used. Ask your platform admin for a new one.',
     ],
     [
-      'expired',
-      new ActivationCodeExpiredError(410),
-      'That code has expired. Ask your platform admin for a new one.',
+      'throttled',
+      new ActivationRateLimitedError(429),
+      'Too many tries. Wait a minute and try again.',
     ],
     [
       'timed-out',
@@ -218,21 +218,19 @@ describe('Activate screen', () => {
     const announceSpy = jest.spyOn(AccessibilityInfo, 'announceForAccessibility');
     try {
       stubApiClient.activateDevice.mockRejectedValueOnce(new ActivationCodeRejectedError(422));
-      stubApiClient.activateDevice.mockRejectedValueOnce(new ActivationCodeExpiredError(410));
+      stubApiClient.activateDevice.mockRejectedValueOnce(new ActivationRateLimitedError(429));
       await renderActivateScreen();
       expect(announceSpy).not.toHaveBeenCalled();
 
       await typeCodeAndSubmit(SYNTHETIC_ACTIVATION_CODE);
       expect(announceSpy).toHaveBeenCalledTimes(1);
       expect(announceSpy).toHaveBeenLastCalledWith(
-        'That code wasn’t recognised. Check it and try again.',
+        'That code isn’t valid, has expired or was already used. Ask your platform admin for a new one.',
       );
 
       await typeCodeAndSubmit('TEST-CODE-2');
       expect(announceSpy).toHaveBeenCalledTimes(2);
-      expect(announceSpy).toHaveBeenLastCalledWith(
-        'That code has expired. Ask your platform admin for a new one.',
-      );
+      expect(announceSpy).toHaveBeenLastCalledWith('Too many tries. Wait a minute and try again.');
     } finally {
       announceSpy.mockRestore();
       Platform.OS = originalPlatformOs;

@@ -61,7 +61,26 @@ describe('database', () => {
       'membership_valid_until',
       'roster_synced_at',
     ]);
-    expect(await database.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: 1 });
+    expect(await database.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: 2 });
+  });
+
+  it('keeps the scan_history indexes and accepts the club_inactive reason after the rebuild migration', async () => {
+    const database = await openEncryptedDatabase();
+
+    const indexes = await database.getAllAsync<{ name: string }>(
+      "SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'scan_history' AND name NOT LIKE 'sqlite_%' ORDER BY name",
+    );
+    expect(indexes.map((index) => index.name)).toEqual([
+      'scan_history_by_day_and_qr_id',
+      'scan_history_by_day_and_time',
+    ]);
+    const insertWithReason = (id: string, reason: string) =>
+      database.runAsync(
+        "INSERT INTO scan_history (id, scanned_at, local_day, qr_id, status, reason, source) VALUES (?, '2026-12-17T10:00:00.000Z', '2026-12-17', 'q', 'unable_to_verify', ?, 'online')",
+        [id, reason],
+      );
+    await expect(insertWithReason('a', 'club_inactive')).resolves.toBeDefined();
+    await expect(insertWithReason('b', 'not_a_reason')).rejects.toThrow();
   });
 
   it('returns the same connection on repeated opens', async () => {

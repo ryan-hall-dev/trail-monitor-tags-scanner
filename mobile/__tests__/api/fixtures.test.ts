@@ -65,17 +65,19 @@ describe('demo fixtures', () => {
   it.each(DEMO_TAG_FIXTURES.map((fixture) => [fixture.fixtureId, fixture] as const))(
     '%s validates against the lookup schema',
     (_fixtureId, fixture) => {
-      expect(lookupResponseSchema.safeParse(fixture.wireRider).success).toBe(true);
+      expect(lookupResponseSchema.safeParse({ data: fixture.wireRider }).success).toBe(true);
     },
   );
 
   it('validates as a roster against the roster schema', () => {
     const parsedRoster = rosterResponseSchema.safeParse({
-      valid_until: '2026-12-16T00:00:00Z',
-      riders: DEMO_TAG_FIXTURES.map((fixture) => ({
+      data: DEMO_TAG_FIXTURES.map((fixture) => ({
         qr_id_hash: fixture.qrIdHash,
         ...fixture.wireRider,
+        valid_from: fixture.tagValidFrom,
+        valid_until: fixture.tagValidUntil,
       })),
+      meta: { club_name: DEMO_CLUB_NAME, valid_until: '2026-12-16T00:00:00+00:00' },
     });
 
     expect(parsedRoster.success).toBe(true);

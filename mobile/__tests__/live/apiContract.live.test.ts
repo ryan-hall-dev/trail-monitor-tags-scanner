@@ -1,6 +1,10 @@
 // Live API contract check (plan task 6.1). Runs ONLY through `npm run test:live` (jest.live.config.js);
 // the default `npm test` / `npm run check` ignore __tests__/live/.
 //
+// Expects the wire shapes verified from the backend source on 2026-12-17 (everything wrapped in
+// `data`; roster `meta.valid_until` is ISO 8601 with an offset): the real HttpApiClient and its zod
+// schemas do the parsing, so a mismatch shows up here as DIFFERS with the field paths.
+//
 // Spends the ONE-TIME activation code: exactly one activate call, never retried. The token stays in
 // memory. The report prints only HTTP statuses, field names, JSON types and schema issue paths,
 // never values (no rider names, phones, tokens, QR text or hashes).
@@ -213,7 +217,6 @@ describe('live API contract (task 6.1)', () => {
         activate: LIVE_TIMEOUT_IN_MILLISECONDS,
         roster: LIVE_TIMEOUT_IN_MILLISECONDS,
         lookup: LIVE_TIMEOUT_IN_MILLISECONDS,
-        lookupForbiddenRecheck: LIVE_TIMEOUT_IN_MILLISECONDS,
       },
     });
 
@@ -228,7 +231,7 @@ describe('live API contract (task 6.1)', () => {
           platform: 'ios',
         });
         credentials = { authenticationToken: deviceActivation.authenticationToken };
-        return [];
+        return [`club name in activation response: ${deviceActivation.clubName ? 'yes' : 'NO'}`];
       }),
     );
 
@@ -245,6 +248,8 @@ describe('live API contract (task 6.1)', () => {
           );
           return [
             `entries: ${rosterDownload.entries.length}`,
+            `club name in meta: ${rosterDownload.clubName ? 'yes' : 'NO'}`,
+            `valid_until parses as a date: ${Number.isNaN(Date.parse(rosterDownload.validUntil)) ? 'NO' : 'yes'}`,
             `test tag hash found in roster: ${containsTestTag ? 'yes' : 'NO'}`,
           ];
         }),

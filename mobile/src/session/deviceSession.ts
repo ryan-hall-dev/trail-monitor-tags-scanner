@@ -186,7 +186,7 @@ export function normalizeActivationCode(activationCode: string): string {
  * Exchanges an activation code for credentials, deletes any database and key a failed earlier wipe
  * left behind, stores the credentials, opens a fresh encrypted database (new key) and marks the
  * session activated with onboarding in progress, under a new session generation. Activation errors
- * from the API (ActivationCodeRejectedError, ActivationCodeExpiredError, NetworkError, ...)
+ * from the API (ActivationCodeRejectedError, ActivationRateLimitedError, NetworkError, ...)
  * propagate unchanged and never wipe anything: nothing is written before the API call succeeds.
  * If the database cannot be opened, the credentials, database and key are deleted again and the
  * error propagates; the activation state is left as it was.
@@ -232,6 +232,7 @@ export async function activateDevice(
     activationState: 'activated',
     ...createSignedOutSessionFields(),
     scannerUuid: deviceActivation.scannerUuid,
+    clubName: deviceActivation.clubName,
     isOnboardingInProgress: true,
     // Work started before this activation (a sync that read the new credentials early) is stale.
     sessionGeneration: state.sessionGeneration + 1,

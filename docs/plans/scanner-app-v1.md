@@ -1,12 +1,16 @@
 # Trail Monitor Tags Scanner App: V1
+
 Status: done (Phases 0–5 complete; Phase 6 task 6.1 blocked on dad's backend details)
 Branch: feature/scanner-app-v1
 
 ## Goal
+
 Marshals, entrance staff and responders can scan a rider's QR tag on an iPhone and see within about 2 s whether the tag is valid. They can also reach the rider's emergency contact, online or offline. All decisions trace to [scanner-app-discovery.md](scanner-app-discovery.md) (Q1–Q53 plus dad's API contract of 2026-12-15).
 
 ## Scope
+
 ### In
+
 - Expo (SDK 58, confirmed current stable at 1.1a) + React Native + TypeScript app in `mobile/`.
   - Built as a development build plus an `e2e` Release variant. The codebase stays Android-ready.
 - Display name **Trail Monitor Tags**, the Summit Tag app icon, splash screen and logos from `Brand/`.
@@ -23,6 +27,7 @@ Marshals, entrance staff and responders can scan a rider's QR tag on an iPhone a
 - `DESIGN.md`, project `CLAUDE.md`, READMEs.
 
 ### Out (V1)
+
 - Manual tag-ID entry (deferred until dad supplies a short printed code).
 - Scan uploads or pending-upload UI (the backend stores no scans by design).
 - Displaying membership expiry and a secondary contact. Both fields are optional and appear only if the API later sends them.
@@ -30,6 +35,7 @@ Marshals, entrance staff and responders can scan a rider's QR tag on an iPhone a
 - Android build and testing, physical-device testing, TestFlight/App Store, push notifications, background sync (foreground only; iOS gives no reliable background schedule).
 
 ## Decisions
+
 - **Build:** Expo `expo-dev-client` for development. There is also an `e2e` variant: Release configuration, `EXPO_PUBLIC_DEMO_MODE=1`, bundle ID `com.trailmonitortags.scanner.demo`.
   - `app.config.ts` throws if a production variant has DEMO_MODE=1.
   - The production bundle ID `com.trailmonitortags.scanner` is a placeholder until TestFlight.
@@ -50,11 +56,11 @@ Marshals, entrance staff and responders can scan a rider's QR tag on an iPhone a
   - The factory selects the fake with an inline `if (process.env.EXPO_PUBLIC_DEMO_MODE === '1') { require(...) }`, never a top-level import.
   - A production-bundle grep for a sentinel string (`TMT_DEMO_FIXTURE_SENTINEL` + a fixture rider name) proves exclusion.
   - Requests send exactly the contract fields: activate sends `activation_code`, `device_name`, `platform`; lookup sends `qr_id`. Never rider data, GPS or scan records.
-- **Error mapping:** one table, marked `// ASSUMED` until 6.1.
-  - Activate: 401/403/404/422 map to `ActivationCodeRejectedError`, and expiry maps to `ActivationCodeExpiredError`. These **never wipe**.
-  - Authed endpoints: 401 maps to `DeviceRevokedError`.
-  - A 403 on lookup is re-checked with `GET /scanner/roster`, and the device is wiped only if that also returns 401/403. Otherwise the scan is treated as Unable to verify (unknown tag).
-  - 404 maps to `TagNotFoundError`.
+- **Error mapping:** one table in `errors.ts`, verified from the backend source on 2026-12-17 (live run 6.1 still to confirm). Only the status is read, never the body.
+  - Activate: only 422 (every bad, used or expired code, one identical body) maps to `ActivationCodeRejectedError`; 429 maps to `ActivationRateLimitedError`. These **never wipe**. A 404 (wrong URL, dead tunnel) is an unexpected status ("Couldn’t reach the server").
+  - Authed endpoints: 401 maps to `DeviceRevokedError` (wipe). 403 means the club is inactive: `ClubInactiveError`, no wipe, no roster fallback; the scan is Unable to verify (club inactive) and Settings shows the same message on a failed sync. A revoked tag is a 200, never an error.
+  - Lookup 404 maps to `TagNotFoundError` (unknown or another club's tag). Lookup 422 or 429 are temporary or unexpected (offline fallback).
+  - 429 on roster/lookup maps to `NetworkError` (rate limited).
   - Timeouts, network errors and 5xx map to `NetworkError`. Schema mismatch maps to `ContractError`.
 - **Scan fallback:**
   - `NetworkError` or `ContractError` falls back to the roster.
@@ -102,25 +108,54 @@ Marshals, entrance staff and responders can scan a rider's QR tag on an iPhone a
 - **Logging:** a central `logger` strips tokens, QR IDs, names and phone numbers. It logs error kinds and field paths only.
 - **Domain types** (task 1.1b, `mobile/src/domain/types.ts`):
   ```ts
-  type ScanStatus = 'valid' | 'expired' | 'revoked' | 'unable_to_verify' | 'invalid_qr';
-  type UnableToVerifyReason = 'unknown_tag' | 'roster_expired' | 'no_roster' | 'connection_failed' | 'unrecognised_status';
-  type VerificationSource = 'online' | 'offline';
-  interface EmergencyContact { name: string; phone: string }
-  interface ScanResult {
-    status: ScanStatus; reason?: UnableToVerifyReason; source?: VerificationSource;
-    qrId: string; riderName?: string; clubName?: string; emergencyContact?: EmergencyContact;
-    membershipValidUntil?: string; rosterSyncedAt?: string; previouslyScannedAt?: string; scannedAt: string;
+  type ScanStatus =
+    "valid" | "expired" | "revoked" | "unable_to_verify" | "invalid_qr";
+  type UnableToVerifyReason =
+    | "unknown_tag"
+    | "roster_expired"
+    | "no_roster"
+    | "connection_failed"
+    | "unrecognised_status";
+  type VerificationSource = "online" | "offline";
+  interface EmergencyContact {
+    name: string;
+    phone: string;
   }
-  interface RosterEntry { qrIdHash: string; riderName: string; clubName: string; tagStatus: string; emergencyContact?: EmergencyContact; membershipValidUntil?: string }
-  interface HistoryEntry extends Omit<ScanResult, 'qrId'> { id: string; qrId: string }
+  interface ScanResult {
+    status: ScanStatus;
+    reason?: UnableToVerifyReason;
+    source?: VerificationSource;
+    qrId: string;
+    riderName?: string;
+    clubName?: string;
+    emergencyContact?: EmergencyContact;
+    membershipValidUntil?: string;
+    rosterSyncedAt?: string;
+    previouslyScannedAt?: string;
+    scannedAt: string;
+  }
+  interface RosterEntry {
+    qrIdHash: string;
+    riderName: string;
+    clubName: string;
+    tagStatus: string;
+    emergencyContact?: EmergencyContact;
+    membershipValidUntil?: string;
+  }
+  interface HistoryEntry extends Omit<ScanResult, "qrId"> {
+    id: string;
+    qrId: string;
+  }
   ```
-  Roster and error JSON shapes are **assumed** until 6.1. Their zod schemas are marked `// ASSUMED`.
+  The wire shapes (everything wrapped in `data`; roster `meta`) are verified from the backend source (2026-12-17); the live run (6.1) still has to confirm them. Only the tag-hash creation stays `// ASSUMED`.
 - **Route contract:** `/emergency/[historyId]` (built in 4b.2b, used by 4b.3).
 
 ## Tasks
+
 Every task is done only when `npm run check` passes and its listed tests pass. The coordinator adds any new dependency between phases (`package.json` belongs to 1.1a/1.1b only).
 
 ### Phase 0: Workspace (coordinator)
+
 - [x] 0.1 Prepare the workspace.
   - Rename the folder to `TrailMonitorTags` and restart the session there.
   - Run `git init`, then create branch `feature/scanner-app-v1`.
@@ -129,6 +164,7 @@ Every task is done only when `npm run check` passes and its listed tests pass. T
   - Install Maestro + Java with brew if missing.
 
 ### Phase 1a: Scaffold
+
 - [x] 1.1a Create the Expo SDK 58 TS app in `mobile/`.
   - Install every runtime and dev dependency.
   - `app.config.ts`:
@@ -142,6 +178,7 @@ Every task is done only when `npm run check` passes and its listed tests pass. T
   - **agent:** implementer. **files:** `mobile/**`.
 
 ### Phase 1b: Tooling and docs (parallel)
+
 - [x] 1.1b Set up tooling.
   - Lint and formatting: `eslint.config.js` (expo flat + prettier) and Prettier.
   - Jest (jest-expo) with `jest.setup.ts` mocks for secure-store, local-auth, camera and crypto (Node `createHash`).
@@ -166,6 +203,7 @@ Every task is done only when `npm run check` passes and its listed tests pass. T
   - **agent:** general. **files:** `CLAUDE.md`.
 
 ### Phase 2: Data layer (parallel)
+
 - [x] 2.1 API layer in `mobile/src/api/`.
   - Files:
     - `schemas.ts` (zod) and `errors.ts` (the mapping table).
@@ -199,6 +237,7 @@ Every task is done only when `npm run check` passes and its listed tests pass. T
   - **agent:** implementer. **files:** `mobile/src/storage/**`, `mobile/__tests__/storage/**`.
 
 ### Phase 3: Services (parallel)
+
 - [x] 3.1 Verification engine in `mobile/src/scan/`.
   - **Payload and hashing:**
     - `payload.ts`: 64-hex check, then lowercase.
@@ -249,6 +288,7 @@ Every task is done only when `npm run check` passes and its listed tests pass. T
   - **agent:** implementer. **files:** `mobile/src/feedback/**`, `mobile/src/settings/**`, `mobile/assets/sounds/**`, `mobile/__tests__/feedback/**`.
 
 ### Phase 4a: Theme and shell (in order)
+
 - [x] 4a.1 Theme + components.
   - Theme in `mobile/src/theme/`: light/dark tokens from DESIGN.md, following the system or the Settings override.
   - Components in `mobile/src/components/`, each with a test: Button, Card, ScreenHeader, StatusBadge (colour + icon + label), ConnectivityPill, InfoRow, PrivacyCover.
@@ -260,6 +300,7 @@ Every task is done only when `npm run check` passes and its listed tests pass. T
   - **files:** `mobile/app/_layout.tsx`, `mobile/app/(tabs)/**`, `mobile/__tests__/app/**`.
 
 ### Phase 4b: Screens (parallel; DESIGN.md tokens + 4a components; tests in `mobile/__tests__/features/<name>/**`)
+
 - [x] 4b.1 Onboarding.
   - `activate.tsx`: paste, uppercase, rejected/expired errors that never wipe.
   - `activated.tsx`: club confirmation and the first authentication.
@@ -296,6 +337,7 @@ Every task is done only when `npm run check` passes and its listed tests pass. T
 - All 4b tasks: **agent:** implementer.
 
 ### Phase 5: Verification and docs (parallel)
+
 - [x] 5.1a Maestro onboarding and security flows in `mobile/.maestro/onboarding-security/`, run against the e2e build with `clearState` + `clearKeychain`.
   - Flows:
     - Activate, including a rejected code.
@@ -317,6 +359,7 @@ Every task is done only when `npm run check` passes and its listed tests pass. T
 - [x] 5.2 `README.md` + `mobile/README.md`: setup, variants, env vars, demo mode, tests, test-QR sheet, connecting to dad's backend. **agent:** general.
 
 ### Phase 6: Real backend milestone (blocked on dad)
+
 - [ ] 6.1 Live contract check. **Blocked until dad provides:**
   - A dev URL reachable from Ryan's Mac (Herd Expose or ngrok HTTPS).
   - A fresh activation code, from env only.
@@ -325,11 +368,12 @@ Every task is done only when `npm run check` passes and its listed tests pass. T
   Then:
   - Run `npm run test:live`, an env-gated Jest suite that never runs in the default `test`: activate → lookup → roster → hash match.
   - Reuse the same credentials in the Simulator via the deep link, so only one code is spent.
-  - Update the schemas and error table, removing `// ASSUMED`.
+  - Confirm the schemas and error table against the live platform (they were verified from source on 2026-12-17), and remove the last `// ASSUMED`.
 
   **agent:** implementer + coordinator. **files:** `mobile/__tests__/live/**`, `mobile/src/api/schemas.ts`, `mobile/src/api/errors.ts`.
 
 ## Test plan
+
 - **Tooling (agreed with Ryan on 2026-12-15):**
   - `tsc --noEmit`, `expo lint`, Jest (jest-expo + RNTL + better-sqlite3).
   - Maestro on the iOS 26.5 Simulator (iPhone 17 Pro) against the e2e Release variant.
@@ -366,6 +410,7 @@ Every task is done only when `npm run check` passes and its listed tests pass. T
   - The live backend needs 6.1.
 
 ## Log
+
 - 2026-12-15: Plan approved by Ryan. Folder renamed from `Trailmonitor ` (trailing space) to `TrailMonitorTags`. Previous chat history (Claude Code + Codex discovery) is not carried into new sessions; these docs are the source of truth.
   - Already done: the brand pack was sent to dad, and he restyled his site with it. Ryan has a draft reply to dad covering the short code for manual entry, membership expiry in the API, a second contact + relationship, error examples, a reachable test URL, and a fresh activation code. Not yet confirmed as sent. Also add: how `cancelled` maps to API statuses, and whether lookup/roster can include tag valid-until.
   - Dad shared one live activation code in chat. It was deliberately not stored or used. Ask for a fresh one for 6.1.
@@ -447,3 +492,9 @@ Every task is done only when `npm run check` passes and its listed tests pass. T
     - **Duplicate filter:** Valid, Expired, Revoked and Invalid QR all hold the 10 s window, including after Scan next (the tag is usually still in the frame). Only Unable to verify and a failed verification free the tag at once, so a retry or Sync now works immediately.
     - **Task 6.1:** the credential-reuse deep link check is dropped; it would need a second activation code.
   - Header and Settings: no Online/Offline indicator (Settings "Connection, Checking…") until the first network state arrives; the sync pill shows a day prefix when the last sync was not today. Copy uses curly apostrophes throughout; the already-activated Activate screen is titled "Finish setup".
+- 2026-12-17: API layer aligned to the backend's real contract, verified from dad's source (read-only; no network, live run 6.1 still to confirm).
+  - **Wire shapes:** every success body is wrapped in `data`. Activate also returns `club_name` (shown on "Device activated" before the first sync). Roster is `{data: [...], meta: {club_name, generated_at, valid_until, count}}`; the roster expiry is `meta.valid_until` (ISO 8601 with an offset), per-row `valid_from`/`valid_until` are the tag's window and ignored. Lookup has no membership expiry. `tag_status` is valid, revoked or expired only.
+  - **Activation:** the backend gives one identical 422 for every bad, used, revoked or expired code, so the "expired" detection and `ActivationCodeExpiredError` are removed; one message: "That code isn’t valid, has expired or was already used. Ask your platform admin for a new one." A 429 (5 per minute per IP) is a new outcome: "Too many tries. Wait a minute and try again."
+  - **Club inactive (403):** new `ClubInactiveError`. No wipe, no roster fallback, and the old "lookup 403, re-check the roster" logic is deleted. A scan is Unable to verify with the new reason `club_inactive` ("Club not active": "This club isn’t active. Ask your platform admin."; DB migration 2 rebuilds `scan_history` to allow it); a failed sync shows the same sentence in Settings. 401 stays the only wipe.
+  - **Other:** 429 on lookup/roster is a temporary failure (offline fallback). Lookup 422 (malformed `qr_id`, which the app already prevents) is an unexpected status, same fallback. Failure bodies are no longer read or parsed. Fake API, fixtures, live test, Maestro flows (`activate-rejected.yaml` replaces `activate-rejected-and-expired.yaml`) and READMEs follow the same shapes; new `__tests__/api/backendContract.test.ts` pins literal samples and every status mapping.
+  - **Open questions for dad:** (1) Is the 403 "This club is not active." only about the club being switched off, and should a device of an inactive club stay usable offline? (we currently refuse to use the stored roster on a lookup 403 and show Unable to verify). (2) A lost activate response (timeout after the server spent the single-use code) burns the code with no way to retry; can a retry with the same code and device be made idempotent, or is a new code the only route? (the app hints "ask for a new code" after a timeout).

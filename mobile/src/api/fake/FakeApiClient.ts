@@ -14,7 +14,6 @@ import type {
   TagLookupResult,
 } from '../ApiClient';
 import {
-  ActivationCodeExpiredError,
   ActivationCodeRejectedError,
   DeviceRevokedError,
   NetworkError,
@@ -25,7 +24,7 @@ import {
 import { activateResponseSchema, lookupResponseSchema, rosterResponseSchema } from '../schemas';
 import {
   DEMO_ACCEPTED_ACTIVATION_CODE,
-  DEMO_EXPIRED_ACTIVATION_CODE,
+  DEMO_CLUB_NAME,
   DEMO_FIXTURE_SENTINEL,
   DEMO_SCANNER_UUID,
   DEMO_TAG_FIXTURES,
@@ -35,11 +34,10 @@ const ONE_DAY_IN_MILLISECONDS = 24 * 60 * 60 * 1000;
 // "Roster expiring soon" preset: long enough to sync, short enough to watch it expire.
 export const ROSTER_EXPIRING_SOON_VALID_FOR_MILLISECONDS = 2 * 60 * 1000;
 
-// Statuses the fake mimics for its simulated HTTP failures (same as the ASSUMED table).
+// Statuses the fake mimics for its simulated HTTP failures (same as the table in errors.ts).
 const SIMULATED_UNAUTHORIZED_STATUS = 401;
 const SIMULATED_NOT_FOUND_STATUS = 404;
 const SIMULATED_UNPROCESSABLE_STATUS = 422;
-const SIMULATED_GONE_STATUS = 410;
 
 export interface FakeApiScenario {
   // Authenticated calls answer 401, as after an admin revokes the device.
@@ -70,6 +68,11 @@ export function updateFakeApiScenario(scenarioChanges: Partial<FakeApiScenario>)
 
 export function resetFakeApiScenario(): void {
   currentFakeApiScenario = { ...DEFAULT_FAKE_API_SCENARIO };
+}
+
+// The backend's Laravel toIso8601String() format: "2026-12-18T10:00:00+00:00", not "...Z".
+function formatIso8601WithUtcOffset(date: Date): string {
+  return `${date.toISOString().slice(0, 19)}+00:00`;
 }
 
 // Built at runtime: a fixed, obviously fake bearer value for the demo device.
@@ -116,15 +119,16 @@ export class FakeApiClient implements ApiClient {
   ): Promise<DeviceActivation> {
     await this.simulateTransport('activate', signal);
     const normalizedActivationCode = request.activationCode.trim().toUpperCase();
-    if (normalizedActivationCode === DEMO_EXPIRED_ACTIVATION_CODE) {
-      throw new ActivationCodeExpiredError(SIMULATED_GONE_STATUS);
-    }
     if (normalizedActivationCode !== DEMO_ACCEPTED_ACTIVATION_CODE) {
       throw new ActivationCodeRejectedError(SIMULATED_UNPROCESSABLE_STATUS);
     }
     return activateResponseSchema.parse({
-      scanner_uuid: DEMO_SCANNER_UUID,
-      authentication_token: createDemoBearerValue(),
+      data: {
+        scanner_uuid: DEMO_SCANNER_UUID,
+        authentication_token: createDemoBearerValue(),
+        token_type: 'Bearer',
+        club_name: DEMO_CLUB_NAME,
+      },
     });
   }
 
@@ -139,7 +143,7 @@ export class FakeApiClient implements ApiClient {
       (candidate) => candidate.isInDemoClub && candidate.qrText === normalizedQrId,
     );
     if (fixture === undefined) throw new TagNotFoundError(SIMULATED_NOT_FOUND_STATUS);
-    return lookupResponseSchema.parse(fixture.wireRider);
+    return lookupResponseSchema.parse({ data: fixture.wireRider });
   }
 
   async downloadRoster(credentials: ApiCredentials, signal?: AbortSignal): Promise<RosterDownload> {
@@ -147,12 +151,22 @@ export class FakeApiClient implements ApiClient {
     const validUntil = new Date(
       this.now().getTime() + currentFakeApiScenario.rosterValidForMilliseconds,
     );
-    return rosterResponseSchema.parse({
-      valid_until: validUntil.toISOString(),
-      riders: DEMO_TAG_FIXTURES.filter((fixture) => fixture.isInDemoClub).map((fixture) => ({
+    const rosterRows = DEMO_TAG_FIXTURES.filter((fixture) => fixture.isInDemoClub).map(
+      (fixture) => ({
         qr_id_hash: fixture.qrIdHash,
         ...fixture.wireRider,
-      })),
+        valid_from: fixture.tagValidFrom,
+        valid_until: fixture.tagValidUntil,
+      }),
+    );
+    return rosterResponseSchema.parse({
+      data: rosterRows,
+      meta: {
+        club_name: DEMO_CLUB_NAME,
+        generated_at: formatIso8601WithUtcOffset(this.now()),
+        valid_until: formatIso8601WithUtcOffset(validUntil),
+        count: rosterRows.length,
+      },
     });
   }
 

@@ -6,6 +6,8 @@
 // - Online lookup first. 'valid' | 'expired' | 'revoked' map to the same status; any other backend
 //   status → Unable to verify (unrecognised_status), with no personal data (fails safe).
 // - TagNotFoundError (unknown or other-club tag) → Unable to verify (unknown_tag), no fallback.
+// - ClubInactiveError (club switched off on the platform) → Unable to verify (club_inactive), no
+//   fallback to the offline roster and no wipe: the device itself is still authorised.
 // - NetworkError / ContractError → the offline roster:
 //     no roster synced                 → Unable to verify (no_roster)
 //     roster valid_until <= now        → Unable to verify (roster_expired), checked on every scan
@@ -23,7 +25,7 @@
 import * as Crypto from 'expo-crypto';
 
 import type { ApiClient, ApiCredentials } from '../api/ApiClient';
-import { ContractError, NetworkError, TagNotFoundError } from '../api/errors';
+import { ClubInactiveError, ContractError, NetworkError, TagNotFoundError } from '../api/errors';
 import type {
   EmergencyContact,
   ScanResult,
@@ -133,6 +135,7 @@ async function verifyTag(
     return verdictFromRiderDetails(tagLookupResult, 'online');
   } catch (lookupError) {
     if (lookupError instanceof TagNotFoundError) return unableToVerify('unknown_tag', 'online');
+    if (lookupError instanceof ClubInactiveError) return unableToVerify('club_inactive', 'online');
     if (lookupError instanceof NetworkError || lookupError instanceof ContractError) {
       logger.info('scan.lookup_failed_using_offline_roster', { error: lookupError });
       return verifyWithOfflineRoster(qrId, now);

@@ -57,7 +57,7 @@ Demo mode replaces the backend and Face ID so the whole app can be tried and tes
 
 - **Fake API** (`src/api/fake/FakeApiClient.ts`) serving **fixtures** (`src/api/fake/fixtures.ts`): a valid rider with and without an emergency contact, expired, revoked, an unrecognised status (`cancelled`), another club's tag, an unregistered tag, and a non-tag payload.
 - **Fake authenticator** instead of Face ID, so unlock can succeed, fail or cancel on command.
-- **Demo activation codes** (fakes, safe to document): `DEMO-ACTIVATE` succeeds, `DEMO-EXPIRED` returns an expired-code error. Any other code is rejected.
+- **Demo activation codes** (fakes, safe to document): `DEMO-ACTIVATE` succeeds. Any other code is rejected (like the real backend, which answers every bad, used or expired code with the same 422).
 - It is enabled only through an inline `require` behind `process.env.EXPO_PUBLIC_DEMO_MODE === '1'`, never a top-level import (see [ADR 0002](../docs/decisions/0002-api-client-and-demo-mode.md)).
 
 ### Demo deep links
@@ -141,7 +141,7 @@ Then:
 
 2. Put the URL (origin only) in `.env.local` as `EXPO_PUBLIC_API_BASE_URL`, with `EXPO_PUBLIC_DEMO_MODE` empty.
 3. Run `npm run ios`, type a fresh code in the app, and scan or deep-link the test tag.
-4. Compare the report with `src/api/schemas.ts` and `src/api/errors.ts`, fix them, and remove the `// ASSUMED` markers.
+4. Compare the report with `src/api/schemas.ts` and `src/api/errors.ts`, fix them, and remove the last `// ASSUMED` marker (tag hashing at creation).
 
 ## Storage and security
 

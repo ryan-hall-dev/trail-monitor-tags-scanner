@@ -69,17 +69,16 @@ On iOS, a `Text` inside a touchable is merged into the touchable's label.
 - `id: activation-code-input` (label `Activation code`, also shown as a visible label above the
   field); `id: activate-button` (label `Activate`)
 - `id: activation-error`. Texts (curly apostrophes): rejected
-  `That code wasn’t recognised. Check it and try again.`; expired (`DEMO-EXPIRED`)
-  `That code has expired. Ask your platform admin for a new one.`; offline
-  `Couldn’t reach the server. Check your connection and try again.` Only a JSON 404 (or 401/403/422)
-  counts as a rejected code: a non-JSON 404 (dead tunnel, missing route) reads as "Couldn’t reach
-  the server".
+  `That code isn’t valid, has expired or was already used. Ask your platform admin for a new one.` (one message for every bad code: invalid, used, revoked or expired); offline
+  `Couldn’t reach the server. Check your connection and try again.` Only a 422 counts as a rejected
+  code: a 404 (wrong URL, dead tunnel, missing route) reads as "Couldn’t reach the server". A 429
+  reads `Too many tries. Wait a minute and try again.` (not reachable in demo mode).
 - Footer `Internet required for setup.`
 - After `inputText`, call `hideKeyboard` before tapping Activate.
 
 **Activated** (`/(onboarding)/activated`): `Device activated`, then
-`Your club’s details download in the next step.` (no club subtitle: the club arrives with the first
-sync), `id: first-unlock-button` (`Unlock and continue`, or `Try again` after a failure), `id: first-unlock-error`.
+the club name as subtitle (`Demo Valley Riders`, from the activate response; if a response ever
+lacks it, `Your club’s details download in the next step.` shows instead), `id: first-unlock-button` (`Unlock and continue`, or `Try again` after a failure), `id: first-unlock-error`.
 
 **Roster ready** (`/(onboarding)/roster-ready`): title `Downloading roster` / `Roster ready` /
 `Roster not downloaded`; `id: roster-summary`; `id: start-scanning-button` (`Start scanning`);

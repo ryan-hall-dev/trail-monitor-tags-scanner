@@ -1,4 +1,5 @@
-// Wire format of dad's API (docs/plans/scanner-app-discovery.md, contract of 2026-12-15) and the
+// Wire format of dad's API (docs/plans/scanner-app-discovery.md; verified from the backend source
+// on 2026-12-17, the live run of plan task 6.1 still to confirm) and the
 // mapping from snake_case wire JSON to the app's camelCase types. Every response is parsed here;
 // a mismatch becomes a ContractError in the client.
 import { z } from 'zod';
@@ -12,7 +13,6 @@ import type {
   TagLookupRequest,
   TagLookupResult,
 } from './ApiClient';
-import type { ParsedApiErrorBody } from './errors';
 
 export const API_PATHS = {
   activate: '/api/v1/scanner/activate',
@@ -51,18 +51,26 @@ export function buildLookupRequestWireBody(request: TagLookupRequest): LookupReq
 const nonEmptyTextSchema = z.string().trim().min(1);
 const SHA256_HEX_PATTERN = /^[0-9a-f]{64}$/i;
 
+// 201 { data: { scanner_uuid, authentication_token, token_type: "Bearer", club_name } }. token_type is
+// ignored (the app always sends "Bearer"). The activation code is already spent when this parses, so
+// the club name (display only) is tolerated missing instead of failing the activation.
 export const activateResponseSchema = z
   .object({
-    scanner_uuid: nonEmptyTextSchema,
-    authentication_token: nonEmptyTextSchema,
+    data: z.object({
+      scanner_uuid: nonEmptyTextSchema,
+      authentication_token: nonEmptyTextSchema,
+      club_name: z.string().trim().nullish(),
+    }),
   })
-  .transform((wire): DeviceActivation => ({
-    scannerUuid: wire.scanner_uuid,
-    authenticationToken: wire.authentication_token,
+  .transform(({ data }): DeviceActivation => ({
+    scannerUuid: data.scanner_uuid,
+    authenticationToken: data.authentication_token,
+    ...(data.club_name ? { clubName: data.club_name } : {}),
   }));
 
-// ASSUMED: ICE fields may be null or missing when a rider has no emergency contact. The contact is
-// only exposed when both name and phone are present, because the ICE screen needs both.
+// The backend columns are NOT NULL (verified from source), but a null, missing or blank ICE field is
+// still tolerated: the contact is only exposed when both name and phone are present, because the ICE
+// screen needs both.
 const optionalIceTextSchema = z
   .string()
   .nullish()
@@ -83,18 +91,25 @@ const riderWireFields = {
   ice_phone: optionalIceTextSchema,
 };
 
-export const lookupResponseSchema = z.object(riderWireFields).transform((wire): TagLookupResult => {
-  const emergencyContact = toEmergencyContact(wire.ice_name, wire.ice_phone);
-  return {
-    tagStatus: wire.tag_status,
-    riderName: wire.rider_name,
-    clubName: wire.club_name,
-    ...(emergencyContact === undefined ? {} : { emergencyContact }),
-  };
-});
+// 200 { data: { tag_status, rider_name, club_name, ice_name, ice_phone } }. No membership expiry.
+const lookupRiderSchema = z.object(riderWireFields);
+export const lookupResponseSchema = z
+  .object({ data: lookupRiderSchema })
+  .transform(({ data }): TagLookupResult => {
+    const emergencyContact = toEmergencyContact(data.ice_name, data.ice_phone);
+    return {
+      tagStatus: data.tag_status,
+      riderName: data.rider_name,
+      clubName: data.club_name,
+      ...(emergencyContact === undefined ? {} : { emergencyContact }),
+    };
+  });
 
-// ASSUMED: the roster JSON shape is a guess from the contract prose ("SHA-256 hashes of QR IDs,
-// rider + ICE details, statuses, valid_until"). Confirm in task 6.1.
+// One roster row. valid_from / valid_until (YYYY-MM-DD) are the tag's own validity window: ignored
+// on purpose (a not-yet-valid tag already reports tag_status "expired"; the roster's expiry is
+// meta.valid_until).
+// ASSUMED (confirm on the live run, task 6.1): tags are minted with qr_token_hash = sha256 of the
+// lowercase 64-hex QR text; that code is not in the scanner endpoints.
 const rosterRiderSchema = z
   .object({
     qr_id_hash: z.string().regex(SHA256_HEX_PATTERN),
@@ -111,32 +126,35 @@ const rosterRiderSchema = z
     };
   });
 
-// The envelope is strict: a broken valid_until or riders list fails the whole download
-// (ContractError), so the stored roster is kept. Rider rows are validated one by one: a bad row (null
-// or empty name/club/status, malformed hash, not an object) is dropped and the good rows are kept,
-// so one bad record on the backend cannot block a whole club's offline roster. Only the dropped
-// count is logged, never row values. If every row is bad, the row shape itself has changed (e.g. a
-// renamed field): that fails as a ContractError instead of replacing the roster with an empty one.
+// The envelope is strict: a broken meta or data list fails the whole download (ContractError), so
+// the stored roster is kept. Rider rows are validated one by one: a bad row (null or empty
+// name/club/status, malformed hash, not an object) is dropped and the good rows are kept, so one bad
+// record on the backend cannot block a whole club's offline roster. Only the dropped count is logged,
+// never row values. If every row is bad, the row shape itself has changed (e.g. a renamed field):
+// that fails as a ContractError instead of replacing the roster with an empty one.
 //
-// ASSUMED: valid_until is ISO 8601 with an offset or Z (e.g. "2026-12-20T00:00:00Z"). A Laravel
-// default "YYYY-MM-DD HH:mm:ss" (no zone) is rejected on purpose rather than guessed as UTC or local
-// time: a wrong guess would keep an expired roster in use. Confirm the format in task 6.1.
+// meta.valid_until is ISO 8601 with an offset (e.g. "2026-12-18T10:00:00+00:00", now + 24 h). A
+// value without a zone is rejected on purpose rather than guessed as UTC or local time: a wrong
+// guess would keep an expired roster in use. meta.generated_at and meta.count are ignored.
 export const rosterResponseSchema = z
   .object({
-    valid_until: z.iso.datetime({ offset: true }),
-    riders: z.array(z.unknown()),
+    data: z.array(z.unknown()),
+    meta: z.object({
+      club_name: nonEmptyTextSchema,
+      valid_until: z.iso.datetime({ offset: true }),
+    }),
   })
   .transform((wire, context): RosterDownload => {
     const entries: RosterEntry[] = [];
-    for (const wireRider of wire.riders) {
+    for (const wireRider of wire.data) {
       const parsedRider = rosterRiderSchema.safeParse(wireRider);
       if (parsedRider.success) entries.push(parsedRider.data);
     }
-    const droppedRiderCount = wire.riders.length - entries.length;
+    const droppedRiderCount = wire.data.length - entries.length;
     if (droppedRiderCount > 0 && entries.length === 0) {
       context.addIssue({
         code: 'custom',
-        path: ['riders'],
+        path: ['data'],
         message: 'Every rider row failed validation.',
       });
       return z.NEVER;
@@ -144,29 +162,13 @@ export const rosterResponseSchema = z
     if (droppedRiderCount > 0) {
       logger.warn('api.roster_invalid_rows_dropped', { droppedRiderCount });
     }
-    return { validUntil: wire.valid_until, entries };
+    return { validUntil: wire.meta.valid_until, clubName: wire.meta.club_name, entries };
   });
 
 // The envelope accepts unknown rows (validated per row), so the rider type comes from the row schema.
-export type RosterResponseWireBody = Omit<z.input<typeof rosterResponseSchema>, 'riders'> & {
-  riders: z.input<typeof rosterRiderSchema>[];
+export type RosterResponseWireBody = Omit<z.input<typeof rosterResponseSchema>, 'data'> & {
+  data: z.input<typeof rosterRiderSchema>[];
 };
+export type LookupRiderWireBody = z.input<typeof lookupRiderSchema>;
 export type LookupResponseWireBody = z.input<typeof lookupResponseSchema>;
 export type ActivateResponseWireBody = z.input<typeof activateResponseSchema>;
-
-// ASSUMED: Laravel-style error body ({ message, error | code }). Anything else is ignored.
-const errorResponseSchema = z
-  .looseObject({
-    message: z.string().optional(),
-    error: z.string().optional(),
-    code: z.string().optional(),
-  })
-  .transform((wire): ParsedApiErrorBody => ({
-    message: wire.message,
-    errorCode: wire.code ?? wire.error,
-  }));
-
-export function parseApiErrorBody(body: unknown): ParsedApiErrorBody | undefined {
-  const parsedErrorBody = errorResponseSchema.safeParse(body);
-  return parsedErrorBody.success ? parsedErrorBody.data : undefined;
-}

@@ -14,6 +14,8 @@ export interface ActivateDeviceRequest {
 export interface DeviceActivation {
   scannerUuid: string;
   authenticationToken: string;
+  // Shown on the "Device activated" screen before the first roster download.
+  clubName?: string;
 }
 
 export interface TagLookupRequest {
@@ -37,8 +39,9 @@ export interface TagLookupResult {
 }
 
 export interface RosterDownload {
-  // ISO 8601 instant after which the roster and its personal data must not be used.
+  // ISO 8601 instant (meta.valid_until, with offset) after which the roster and its personal data must not be used.
   validUntil: string;
+  clubName: string;
   entries: RosterEntry[];
 }
 

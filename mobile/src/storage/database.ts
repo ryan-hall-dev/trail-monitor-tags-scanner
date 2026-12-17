@@ -109,6 +109,37 @@ const SCHEMA_MIGRATIONS: readonly string[] = [
   CREATE INDEX scan_history_by_day_and_time ON scan_history (local_day, scanned_at);
   CREATE INDEX scan_history_by_day_and_qr_id ON scan_history (local_day, qr_id, scanned_at);
   `,
+  // Adds the 'club_inactive' reason. SQLite cannot alter a CHECK, so the table is rebuilt (same
+  // columns in the same order, so SELECT * copies every row).
+  `
+  CREATE TABLE scan_history_with_club_inactive (
+    id TEXT PRIMARY KEY NOT NULL,
+    scanned_at TEXT NOT NULL,
+    local_day TEXT NOT NULL,
+    qr_id TEXT NOT NULL,
+    status TEXT NOT NULL
+      CHECK (status IN ('valid', 'expired', 'revoked', 'unable_to_verify', 'invalid_qr')),
+    reason TEXT CHECK (reason IS NULL OR reason IN
+      ('unknown_tag', 'roster_expired', 'no_roster', 'connection_failed', 'unrecognised_status',
+       'club_inactive')),
+    source TEXT CHECK (source IS NULL OR source IN ('online', 'offline')),
+    rider_name TEXT,
+    club_name TEXT,
+    emergency_contact_name TEXT,
+    emergency_contact_phone TEXT,
+    membership_valid_until TEXT,
+    roster_synced_at TEXT,
+    CHECK ((emergency_contact_name IS NULL) = (emergency_contact_phone IS NULL)),
+    CHECK (status NOT IN ('unable_to_verify', 'invalid_qr') OR (
+      rider_name IS NULL AND club_name IS NULL AND emergency_contact_name IS NULL
+      AND emergency_contact_phone IS NULL AND membership_valid_until IS NULL))
+  );
+  INSERT INTO scan_history_with_club_inactive SELECT * FROM scan_history;
+  DROP TABLE scan_history;
+  ALTER TABLE scan_history_with_club_inactive RENAME TO scan_history;
+  CREATE INDEX scan_history_by_day_and_time ON scan_history (local_day, scanned_at);
+  CREATE INDEX scan_history_by_day_and_qr_id ON scan_history (local_day, qr_id, scanned_at);
+  `,
 ];
 
 const MISSING_DATABASE_FILE_MESSAGE_PATTERN = /not found/i;

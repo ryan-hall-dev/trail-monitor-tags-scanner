@@ -27,6 +27,7 @@ const UNABLE_TO_VERIFY_REASON_TEXT: Record<UnableToVerifyReason, string> = {
   no_roster: 'No offline roster',
   connection_failed: 'Connection failed',
   unrecognised_status: 'Unrecognised tag status',
+  club_inactive: 'Club not active',
 };
 
 const INVALID_QR_TEXT = 'Not a Trail Monitor Tags tag';

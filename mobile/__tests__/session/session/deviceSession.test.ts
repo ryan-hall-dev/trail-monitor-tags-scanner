@@ -2,11 +2,7 @@ import * as LocalAuthentication from 'expo-local-authentication';
 import * as SecureStore from 'expo-secure-store';
 
 import type { ApiClient, ActivateDeviceRequest } from '../../../src/api/ApiClient';
-import {
-  ActivationCodeExpiredError,
-  ActivationCodeRejectedError,
-  NetworkError,
-} from '../../../src/api/errors';
+import { ActivationCodeRejectedError, NetworkError } from '../../../src/api/errors';
 import { FakeApiClient } from '../../../src/api/fake/FakeApiClient';
 import { DEMO_ACCEPTED_ACTIVATION_CODE } from '../../../src/api/fake/fixtures';
 import {
@@ -310,11 +306,12 @@ describe('deviceSession', () => {
       await activateDevice(DEMO_ACCEPTED_ACTIVATION_CODE.toLowerCase(), new FakeApiClient());
 
       expect(getSessionState().activationState).toBe('activated');
+      expect(getSessionState().clubName).toBe('Demo Valley Riders');
     });
 
     it.each([
       ['rejected', 'NOT-A-REAL-CODE', ActivationCodeRejectedError],
-      ['expired', 'DEMO-EXPIRED', ActivationCodeExpiredError],
+      ['unused demo', 'DEMO-EXPIRED', ActivationCodeRejectedError],
     ])(
       'a %s code propagates and never wipes or writes anything',
       async (_description, code, expectedError) => {
