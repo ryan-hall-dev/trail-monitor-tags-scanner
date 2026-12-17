@@ -20,6 +20,7 @@ An iPhone (Android-ready) Expo / React Native scanner app for Trail Monitor Tags
 - `npm run e2e:build`: build the e2e (demo, Release) app for the Simulator; `npm run e2e:test -- <udid> <flow-or-dir>`: run Maestro flows (see `mobile/scripts/e2e/README.md`)
 - `npm run ios`: dev build in the Simulator (no Expo Go; SQLCipher needs a dev build)
 - `npm run ios:e2e`: Release build with the demo variant, for e2e
+- `npm run release:ios:archive`: local production archive for TestFlight. Needs `APPLE_TEAM_ID`, `IOS_BUILD_NUMBER`, `EXPO_PUBLIC_API_BASE_URL` in the shell env only. Never uploads. Shares `ios/` with the dev/e2e scripts, so never run them concurrently
 - `npm run test:live`: live API contract check (plan task 6.1), never part of `npm test`/`check`. Needs `TMT_LIVE_API_BASE_URL`, `TMT_LIVE_ACTIVATION_CODE` (one-time; spent by the single activate call) and `TMT_LIVE_TEST_QR_TEXT` in the shell env only; fails fast if any is missing. Prints statuses and field shapes, never values
 - Maestro flows: `mobile/.maestro/`
 
@@ -49,11 +50,13 @@ An iPhone (Android-ready) Expo / React Native scanner app for Trail Monitor Tags
   - Settings live in the kv-store with no PII.
   - A wipe (expiry, revocation, deactivation) deletes the DB file and the key.
 - **API errors:** one mapping table in `mobile/src/api/errors.ts` (verified from backend source 2026-12-17, success shapes confirmed live in 6.1; error statuses not exercised live). Only the status is read, never the body. 401 is the only wipe; 403 is "club inactive" (no wipe). Responses are zod-validated and wrapped in `data`.
+- **Production builds** need `APPLE_TEAM_ID`, `IOS_BUILD_NUMBER` and `EXPO_PUBLIC_API_BASE_URL` in the env; `app.config.ts` throws otherwise. The device name sent on activation is the generic model name.
 - **Never send rider data, GPS or scan records to the backend.**
 
 ## Pointers
 
 - Plan: `docs/plans/scanner-app-v1.md` (discovery: `docs/plans/scanner-app-discovery.md`)
 - Roadmap: `docs/ROADMAP.md`
-- ADRs: `docs/decisions/0001-offline-roster-storage.md`, `docs/decisions/0002-api-client-and-demo-mode.md`
+- Release: `docs/release/testflight-checklist.md`
+- ADRs: `docs/decisions/0001-offline-roster-storage.md`, `docs/decisions/0002-api-client-and-demo-mode.md`, `docs/decisions/0003-local-xcode-archive-release.md`
 - Design: `DESIGN.md`

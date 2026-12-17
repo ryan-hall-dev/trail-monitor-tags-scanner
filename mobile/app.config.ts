@@ -5,6 +5,7 @@ import {
   buildIosInfoPlist,
   getAppVariantIdentity,
   parseAppVariant,
+  requireProductionReleaseEnv,
 } from './config/buildConfig.ts';
 
 const BRAND_IVORY = '#FFFCF3';
@@ -12,6 +13,20 @@ const BRAND_NIGHT = '#06291F';
 const BRAND_FOREST = '#06452D';
 
 const CAMERA_USAGE_DESCRIPTION = 'Trail Monitor Tags uses the camera to scan rider QR tags.';
+// Declares the data the app handles for the App Store privacy report (kept in line with the App Store
+// Connect label): scanner ID, and rider / emergency-contact name and phone. Merged with the template's
+// NSPrivacyAccessedAPITypes by the Expo prebuild, not replacing them.
+const COLLECTED_DATA_TYPES_FOR_APP_FUNCTIONALITY = [
+  'NSPrivacyCollectedDataTypeDeviceID',
+  'NSPrivacyCollectedDataTypeName',
+  'NSPrivacyCollectedDataTypePhoneNumber',
+].map((collectedDataType) => ({
+  NSPrivacyCollectedDataType: collectedDataType,
+  NSPrivacyCollectedDataTypeLinked: true,
+  NSPrivacyCollectedDataTypeTracking: false,
+  NSPrivacyCollectedDataTypePurposes: ['NSPrivacyCollectedDataTypePurposeAppFunctionality'],
+}));
+
 const FACE_ID_USAGE_DESCRIPTION =
   'Trail Monitor Tags uses Face ID to unlock the app and protect rider emergency details.';
 
@@ -19,6 +34,11 @@ export default ({ config }: ConfigContext): ExpoConfig => {
   const appVariant = parseAppVariant(process.env.APP_VARIANT);
   assertDemoModeMatchesAppVariant(appVariant, process.env.EXPO_PUBLIC_DEMO_MODE);
   const appVariantIdentity = getAppVariantIdentity(appVariant);
+  const { appleTeamId, iosBuildNumber } = requireProductionReleaseEnv(appVariant, {
+    APPLE_TEAM_ID: process.env.APPLE_TEAM_ID,
+    IOS_BUILD_NUMBER: process.env.IOS_BUILD_NUMBER,
+    EXPO_PUBLIC_API_BASE_URL: process.env.EXPO_PUBLIC_API_BASE_URL,
+  });
 
   // Prebuild auto-applies expo-dev-client whenever it is installed, so it is listed explicitly to
   // keep its "exp+" launcher URL scheme out of the Release (e2e and production) builds.
@@ -35,7 +55,10 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     userInterfaceStyle: 'automatic',
     ios: {
       bundleIdentifier: appVariantIdentity.iosBundleIdentifier,
+      buildNumber: iosBuildNumber,
+      appleTeamId,
       supportsTablet: false,
+      privacyManifests: { NSPrivacyCollectedDataTypes: COLLECTED_DATA_TYPES_FOR_APP_FUNCTIONALITY },
       infoPlist: {
         CFBundleDisplayName: appVariantIdentity.displayName,
         // Lets <StatusBar style> (expo-status-bar) control the text colour: with the default (true) iOS

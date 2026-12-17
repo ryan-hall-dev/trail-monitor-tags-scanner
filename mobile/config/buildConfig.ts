@@ -14,7 +14,8 @@ interface AppVariantIdentity {
   urlScheme: string;
 }
 
-// The production bundle ID is a placeholder until TestFlight (see docs/plans/scanner-app-v1.md).
+// The production bundle ID is the real, permanent ID: register it in App Store Connect as is
+// (see docs/plans/testflight-release.md).
 const IDENTITY_BY_APP_VARIANT: Record<AppVariant, AppVariantIdentity> = {
   production: {
     iosBundleIdentifier: 'com.trailmonitortags.scanner',
@@ -124,4 +125,57 @@ function getInsecureHttpHostname(apiBaseUrl: string | undefined): string | undef
     return parsedApiBaseUrl.hostname;
   }
   throw new Error('EXPO_PUBLIC_API_BASE_URL must start with http:// or https://.');
+}
+
+const MAX_IOS_BUILD_NUMBER_DIGITS = 9;
+const POSITIVE_INTEGER_WITHOUT_LEADING_ZEROS = /^[1-9][0-9]*$/;
+
+// CFBundleVersion for a monotonic, integer-only build number (the value is never echoed in errors).
+export function parseIosBuildNumber(rawIosBuildNumber: string | undefined): string {
+  if (
+    rawIosBuildNumber === undefined ||
+    !POSITIVE_INTEGER_WITHOUT_LEADING_ZEROS.test(rawIosBuildNumber)
+  ) {
+    throw new Error(
+      'IOS_BUILD_NUMBER must be a positive whole number without leading zeros (digits only, e.g. 12).',
+    );
+  }
+  if (rawIosBuildNumber.length > MAX_IOS_BUILD_NUMBER_DIGITS) {
+    throw new Error(`IOS_BUILD_NUMBER must be at most ${MAX_IOS_BUILD_NUMBER_DIGITS} digits long.`);
+  }
+  return rawIosBuildNumber;
+}
+
+export interface ProductionReleaseEnvironment {
+  APPLE_TEAM_ID: string | undefined;
+  IOS_BUILD_NUMBER: string | undefined;
+  EXPO_PUBLIC_API_BASE_URL: string | undefined;
+}
+
+export interface ProductionReleaseSettings {
+  appleTeamId: string | undefined;
+  iosBuildNumber: string | undefined;
+}
+
+// Only a production build is archived and uploaded, so only it must carry a signing team, a build
+// number and an API URL. Development and e2e builds never need them. Values are never echoed.
+export function requireProductionReleaseEnv(
+  variant: AppVariant,
+  environment: ProductionReleaseEnvironment,
+): ProductionReleaseSettings {
+  if (variant !== 'production') {
+    return { appleTeamId: undefined, iosBuildNumber: undefined };
+  }
+  const missingVariableNames = (
+    ['APPLE_TEAM_ID', 'IOS_BUILD_NUMBER', 'EXPO_PUBLIC_API_BASE_URL'] as const
+  ).filter((variableName) => (environment[variableName] ?? '').trim() === '');
+  if (missingVariableNames.length > 0) {
+    throw new Error(
+      `APP_VARIANT=production requires these environment variables to be set: ${missingVariableNames.join(', ')}.`,
+    );
+  }
+  return {
+    appleTeamId: (environment.APPLE_TEAM_ID as string).trim(),
+    iosBuildNumber: parseIosBuildNumber((environment.IOS_BUILD_NUMBER as string).trim()),
+  };
 }

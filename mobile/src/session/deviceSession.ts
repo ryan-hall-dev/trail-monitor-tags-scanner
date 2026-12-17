@@ -174,8 +174,10 @@ function getDevicePlatform(): DevicePlatform {
 }
 
 function getDeviceName(): string {
-  const deviceName = Device.deviceName?.trim();
-  return deviceName ? deviceName : FALLBACK_DEVICE_NAME;
+  // modelName (e.g. "iPhone 15") not deviceName: the user-given name can be personal
+  // ("Ryan's iPhone"), and that PII must not leave the phone.
+  const modelName = Device.modelName?.trim();
+  return modelName ? modelName : FALLBACK_DEVICE_NAME;
 }
 
 export function normalizeActivationCode(activationCode: string): string {

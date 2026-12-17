@@ -29,7 +29,9 @@ work_directory="$(mktemp -d "${TMPDIR:-/tmp}/tmt-demo-bundle-check.XXXXXX")"
 trap 'rm -rf "$work_directory"' EXIT
 
 run_expo_for_production() {
+  # Dummy signing team and build number: app.config.ts requires them for production on every expo command.
   env -u EXPO_PUBLIC_DEMO_MODE EXPO_NO_DOTENV=1 CI=1 APP_VARIANT=production \
+    APPLE_TEAM_ID=TESTTEAM00 IOS_BUILD_NUMBER=1 \
     EXPO_PUBLIC_API_BASE_URL="$PLACEHOLDER_API_BASE_URL" npx expo "$@"
 }
 

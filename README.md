@@ -42,7 +42,7 @@ V1 is built (all screens, offline roster, lock, demo mode). Automated checks pas
 **Not yet verified:**
 - The camera scanning a real printed QR, the torch, sound and haptics, and the silent switch (needs a physical iPhone).
 - Real Face ID and Keychain behaviour (physical iPhone).
-- TestFlight / App Store release (needs Apple developer signing; the production bundle ID `com.trailmonitortags.scanner` is a placeholder).
+- TestFlight / App Store release: the production bundle ID is `com.trailmonitortags.scanner` and the process is in [`docs/release/testflight-checklist.md`](docs/release/testflight-checklist.md), but the app has not run on a physical iPhone until the first TestFlight install.
 - Android (not built or tested).
 - **The live backend contract.** Plan task 6.1 passed on 2026-12-17: activate, roster and lookup all matched the app's schemas against dad's live platform. Still unconfirmed: the error statuses (not exercised live) and live DB/RLS behaviour. See "Connecting to dad's backend" in [`mobile/README.md`](mobile/README.md).
 

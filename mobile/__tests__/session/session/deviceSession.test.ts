@@ -56,9 +56,15 @@ import { localAuthenticationMock } from '../../../test-support/localAuthenticati
 import { secureStoreMock } from '../../../test-support/secureStoreMock';
 import { sqliteAdapter } from '../../../test-support/sqliteBetterSqlite3Adapter';
 
-const mockDeviceState: { deviceName: string | null } = { deviceName: null };
+const mockDeviceState: { modelName: string | null; deviceName: string | null } = {
+  modelName: null,
+  deviceName: null,
+};
 jest.mock('expo-device', () => ({
   __esModule: true,
+  get modelName() {
+    return mockDeviceState.modelName;
+  },
   get deviceName() {
     return mockDeviceState.deviceName;
   },
@@ -122,7 +128,8 @@ async function expectNothingStored(): Promise<void> {
 
 describe('deviceSession', () => {
   beforeEach(() => {
-    mockDeviceState.deviceName = 'Marshal iPhone';
+    mockDeviceState.modelName = 'iPhone 15';
+    mockDeviceState.deviceName = "Ryan's iPhone";
     resetSessionStoreForTests();
     resetDeviceSessionForTests();
   });
@@ -264,7 +271,7 @@ describe('deviceSession', () => {
       const [sentRequest] = stubApiClient.activateDevice.mock.calls[0] as [ActivateDeviceRequest];
       expect(sentRequest).toEqual({
         activationCode: 'ABCD-1234',
-        deviceName: 'Marshal iPhone',
+        deviceName: 'iPhone 15',
         platform: 'ios',
       });
       await expect(getAuthenticationCredentials()).resolves.toEqual(SAMPLE_CREDENTIALS);
@@ -287,10 +294,22 @@ describe('deviceSession', () => {
       expect(stubApiClient.activateDevice.mock.calls[0][1]).toBe(abortController.signal);
     });
 
+    it('sends the trimmed model name and never the user-given device name', async () => {
+      mockDeviceState.modelName = '  iPhone 15 Pro  ';
+      mockDeviceState.deviceName = "Ryan's iPhone";
+      const stubApiClient = createStubApiClient();
+
+      await activateDevice('code', stubApiClient);
+
+      const [sentRequest] = stubApiClient.activateDevice.mock.calls[0] as [ActivateDeviceRequest];
+      expect(sentRequest.deviceName).toBe('iPhone 15 Pro');
+      expect(JSON.stringify(sentRequest)).not.toContain('Ryan');
+    });
+
     it.each([null, '', '   '])(
-      'falls back to "%s" → "iPhone" when the device name is unavailable',
-      async (deviceName) => {
-        mockDeviceState.deviceName = deviceName;
+      'falls back to "%s" → "iPhone" when the model name is unavailable, even if a device name is set',
+      async (modelName) => {
+        mockDeviceState.modelName = modelName;
         const stubApiClient = createStubApiClient();
 
         await activateDevice('code', stubApiClient);

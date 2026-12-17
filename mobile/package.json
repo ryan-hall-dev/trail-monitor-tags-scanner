@@ -65,6 +65,7 @@
     "test:live": "jest --config jest.live.config.js --runInBand",
     "check": "npm run typecheck && npm run lint && npm test",
     "check:no-demo": "bash scripts/check-no-demo-in-prod.sh",
+    "release:ios:archive": "bash scripts/release/build-testflight-archive.sh",
     "generate:test-qr": "tsx scripts/generate-test-qr-sheet.ts",
     "fixtures:hashes": "tsx scripts/compute-fixture-qr-hashes.ts"
   },

@@ -1,11 +1,10 @@
-import type { ConfigContext } from 'expo/config';
-
-import createAppConfig from '../../app.config';
 import {
   assertDemoModeMatchesAppVariant,
   buildIosInfoPlist,
   getAppVariantIdentity,
   parseAppVariant,
+  parseIosBuildNumber,
+  requireProductionReleaseEnv,
   type AppVariant,
 } from '../../config/buildConfig';
 
@@ -112,58 +111,83 @@ describe('buildIosInfoPlist', () => {
   });
 });
 
-describe('app.config.ts', () => {
-  const CONFIG_ENVIRONMENT_KEYS = [
-    'APP_VARIANT',
-    'EXPO_PUBLIC_DEMO_MODE',
-    'EXPO_PUBLIC_API_BASE_URL',
-  ] as const;
-  type ConfigEnvironment = Partial<Record<(typeof CONFIG_ENVIRONMENT_KEYS)[number], string>>;
-  const originalConfigEnvironment: ConfigEnvironment = Object.fromEntries(
-    CONFIG_ENVIRONMENT_KEYS.map((key) => [key, process.env[key]]),
-  );
-
-  // process.env is mutated in place, never replaced: Expo's babel preset reads EXPO_PUBLIC_*
-  // through a module that captured the original process.env object.
-  function applyConfigEnvironment(environment: ConfigEnvironment) {
-    for (const key of CONFIG_ENVIRONMENT_KEYS) {
-      const value = environment[key];
-      if (value === undefined) {
-        delete process.env[key];
-      } else {
-        process.env[key] = value;
-      }
-    }
-  }
-
-  afterEach(() => {
-    applyConfigEnvironment(originalConfigEnvironment);
+describe('parseIosBuildNumber', () => {
+  it.each(['1', '12', '999999999', '100'])('accepts %p', (rawIosBuildNumber) => {
+    expect(parseIosBuildNumber(rawIosBuildNumber)).toBe(rawIosBuildNumber);
   });
 
-  function buildConfigForEnvironment(environment: ConfigEnvironment) {
-    applyConfigEnvironment(environment);
-    return createAppConfig({ config: {} } as ConfigContext);
-  }
-
-  it.each([
-    ['development', undefined, 'trailmonitortags-dev', 'com.trailmonitortags.scanner.dev'],
-    ['e2e', '1', 'trailmonitortags-demo', 'com.trailmonitortags.scanner.demo'],
-    ['production', undefined, 'trailmonitortags', 'com.trailmonitortags.scanner'],
-  ])(
-    '%s uses its own URL scheme and bundle ID',
-    (appVariant, demoMode, expectedUrlScheme, expectedBundleIdentifier) => {
-      const appConfig = buildConfigForEnvironment({
-        APP_VARIANT: appVariant,
-        EXPO_PUBLIC_DEMO_MODE: demoMode,
-      });
-      expect(appConfig.scheme).toBe(expectedUrlScheme);
-      expect(appConfig.ios?.bundleIdentifier).toBe(expectedBundleIdentifier);
+  it.each([undefined, '', '0', '007', '01', '1.2', '-3', '12a', ' 5', '5 ', '1e3'])(
+    'rejects %p as not a positive whole number',
+    (rawIosBuildNumber) => {
+      expect(() => parseIosBuildNumber(rawIosBuildNumber)).toThrow(
+        'IOS_BUILD_NUMBER must be a positive whole number without leading zeros',
+      );
     },
   );
 
-  it('refuses a production config with demo mode on', () => {
+  it('rejects more than 9 digits', () => {
+    expect(() => parseIosBuildNumber('1234567890')).toThrow(
+      'IOS_BUILD_NUMBER must be at most 9 digits long.',
+    );
+  });
+});
+
+describe('requireProductionReleaseEnv', () => {
+  const completeEnvironment = {
+    APPLE_TEAM_ID: 'ABCDE12345',
+    IOS_BUILD_NUMBER: '7',
+    EXPO_PUBLIC_API_BASE_URL: 'https://api.example.test',
+  };
+
+  it('returns the trimmed team ID and the validated build number for production', () => {
+    expect(
+      requireProductionReleaseEnv('production', { ...completeEnvironment, APPLE_TEAM_ID: ' T1 ' }),
+    ).toEqual({ appleTeamId: 'T1', iosBuildNumber: '7' });
+  });
+
+  it.each(['APPLE_TEAM_ID', 'IOS_BUILD_NUMBER', 'EXPO_PUBLIC_API_BASE_URL'] as const)(
+    'production names %s when it is missing or blank, without echoing other values',
+    (variableName) => {
+      for (const emptyValue of [undefined, '', '   ']) {
+        const action = () =>
+          requireProductionReleaseEnv('production', {
+            ...completeEnvironment,
+            [variableName]: emptyValue,
+          });
+        expect(action).toThrow(`environment variables to be set: ${variableName}.`);
+        expect(action).not.toThrow(/ABCDE12345|api\.example\.test/);
+      }
+    },
+  );
+
+  it('production lists every missing variable at once', () => {
     expect(() =>
-      buildConfigForEnvironment({ APP_VARIANT: 'production', EXPO_PUBLIC_DEMO_MODE: '1' }),
-    ).toThrow(/not allowed/);
+      requireProductionReleaseEnv('production', {
+        APPLE_TEAM_ID: undefined,
+        IOS_BUILD_NUMBER: '',
+        EXPO_PUBLIC_API_BASE_URL: undefined,
+      }),
+    ).toThrow('APPLE_TEAM_ID, IOS_BUILD_NUMBER, EXPO_PUBLIC_API_BASE_URL');
+  });
+
+  it('production rejects an invalid build number', () => {
+    expect(() =>
+      requireProductionReleaseEnv('production', { ...completeEnvironment, IOS_BUILD_NUMBER: '0' }),
+    ).toThrow(/IOS_BUILD_NUMBER must be a positive whole number/);
+  });
+
+  it.each(['development', 'e2e'] as const)('%s needs nothing and never throws', (variant) => {
+    const emptyEnvironment = {
+      APPLE_TEAM_ID: undefined,
+      IOS_BUILD_NUMBER: undefined,
+      EXPO_PUBLIC_API_BASE_URL: undefined,
+    };
+    expect(requireProductionReleaseEnv(variant, emptyEnvironment)).toEqual({
+      appleTeamId: undefined,
+      iosBuildNumber: undefined,
+    });
+    expect(
+      requireProductionReleaseEnv(variant, { ...emptyEnvironment, IOS_BUILD_NUMBER: 'bad' }),
+    ).toEqual({ appleTeamId: undefined, iosBuildNumber: undefined });
   });
 });

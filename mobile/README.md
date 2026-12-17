@@ -21,11 +21,11 @@ npm ci
 
 Chosen with the `APP_VARIANT` environment variable (`app.config.ts`, `config/buildConfig.ts`). The npm scripts set it for you.
 
-| Variant                 | Bundle ID                                                     | URL scheme              | Display name       | Plain `http://` API                                    | Demo mode |
-| ----------------------- | ------------------------------------------------------------- | ----------------------- | ------------------ | ------------------------------------------------------ | --------- |
-| `development` (default) | `com.trailmonitortags.scanner.dev`                            | `trailmonitortags-dev`  | TMT Dev            | Allowed for the one host in `EXPO_PUBLIC_API_BASE_URL` | Optional  |
-| `e2e`                   | `com.trailmonitortags.scanner.demo`                           | `trailmonitortags-demo` | TMT Demo           | No                                                     | Required  |
-| `production`            | `com.trailmonitortags.scanner` (placeholder until TestFlight) | `trailmonitortags`      | Trail Monitor Tags | No                                                     | Refused   |
+| Variant                 | Bundle ID                           | URL scheme              | Display name       | Plain `http://` API                                    | Demo mode |
+| ----------------------- | ----------------------------------- | ----------------------- | ------------------ | ------------------------------------------------------ | --------- |
+| `development` (default) | `com.trailmonitortags.scanner.dev`  | `trailmonitortags-dev`  | TMT Dev            | Allowed for the one host in `EXPO_PUBLIC_API_BASE_URL` | Optional  |
+| `e2e`                   | `com.trailmonitortags.scanner.demo` | `trailmonitortags-demo` | TMT Demo           | No                                                     | Required  |
+| `production`            | `com.trailmonitortags.scanner`      | `trailmonitortags`      | Trail Monitor Tags | No                                                     | Refused   |
 
 - **ATS (iOS network security):** `development` allows local networking (for Metro) and, if the API URL is `http://`, an exception for that one host. `e2e` and `production` allow no exceptions and fail the build if the API URL is not `https://`.
 - **Guard:** the config throws if `APP_VARIANT=production` and `EXPO_PUBLIC_DEMO_MODE=1`, and if `APP_VARIANT=e2e` without demo mode. Each variant has its own scheme and bundle ID so they can be installed side by side.
@@ -46,6 +46,7 @@ Copy `.env.example` to `.env.local`. Values starting `EXPO_PUBLIC_` are baked in
 ```sh
 npm run ios        # development variant: prebuild + build + launch in the Simulator
 npm run ios:e2e    # e2e (demo, Release) variant: prebuild + build + launch
+npm run release:ios:archive  # production archive for TestFlight (needs APPLE_TEAM_ID, IOS_BUILD_NUMBER, EXPO_PUBLIC_API_BASE_URL in the shell env; never uploads; see docs/release/testflight-checklist.md)
 ```
 
 `npm run ios` deletes and regenerates `ios/` (it is generated and git-ignored). `npm start` runs Metro on its own.
@@ -157,7 +158,7 @@ Details: [ADR 0001](../docs/decisions/0001-offline-roster-storage.md).
 
 ## Known limitations
 
-- Not yet run on a physical iPhone (camera, Face ID, Keychain, sound, haptics), TestFlight, or Android.
+- Not yet run on a physical iPhone (camera, Face ID, Keychain, sound, haptics) or Android, and not yet installed from TestFlight. The release process is in `docs/release/testflight-checklist.md`.
 - API success shapes are confirmed live (task 6.1); error statuses come from the backend source and were not exercised live.
 - No manual tag-ID entry, no scan upload, no membership expiry or second contact display (V1 scope; see the plan).
 - Sync runs only while the app is in the foreground (iOS gives no reliable background schedule).
