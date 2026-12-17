@@ -27,10 +27,9 @@ Date: 2026-12-17 · Status: accepted
 **Revisit when:**
 - A second person releases, CI builds are needed, or external-tester cadence (90-day build expiry, frequent uploads) makes manual archives a burden.
 
-## Export compliance outcome: pending
-
-To be filled after Apple's questionnaire on the first uploaded build.
+## Export compliance outcome: first build answered (2026-12-17)
 
 - Context: `ITSAppUsesNonExemptEncryption` is deliberately unset for the first build. Answer honestly: encryption yes, standard algorithms (HTTPS + SQLCipher AES). Each build shows "Missing Compliance" until answered.
 - SQLCipher AES is non-OS encryption, so a US BIS annual self-classification report (due 1 Feb) and, if France is a territory, a French declaration may apply. Restrict TestFlight territories if needed.
-- Outcome (date, answers given, Apple's result, key value set, any filings made): **pending**.
+- Outcome, build 1 (2026-12-17): TestFlight showed "Missing Compliance". Ryan answered the questionnaire: uses encryption; algorithm type "standard encryption algorithms instead of, or in addition to, Apple's OS encryption". Apple asked nothing further (no exemption, France or document questions) and the build went straight to Ready to Test.
+- Not decided: whether any US BIS annual self-classification report applies (not asked by Apple; confirm with the platform owner before external testers or the App Store). `ITSAppUsesNonExemptEncryption` is still unset, so each new build asks the same question again until we set the key; decide the key value together with that confirmation.

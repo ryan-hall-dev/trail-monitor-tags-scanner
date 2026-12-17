@@ -9,4 +9,4 @@ One row per build uploaded to App Store Connect. Add the row right after each up
 
 | Build | Version | Date | Commit | API env | Notes | Outcome |
 | ----- | ------- | ---- | ------ | ------- | ----- | ------- |
-| 1 | 1.0.0 | 2026-12-17 | 99d8c6e | dev | Internal Only upload via Xcode Organizer. dSYM warnings for prebuilt React/Expo frameworks (harmless). No export-compliance prompt shown in TestFlight. | Processed, available to internal testers |
+| 1 | 1.0.0 | 2026-12-17 | 99d8c6e | dev | Internal Only upload via Xcode Organizer. dSYM warnings for prebuilt React/Expo frameworks (harmless). Missing Compliance shown in TestFlight: answered "standard encryption algorithms" (see ADR 0003); Apple asked nothing further. Group: Core testers (2 internal testers). | Ready to Test; installed on dad's iPhone, Ryan installing |
