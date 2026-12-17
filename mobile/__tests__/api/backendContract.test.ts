@@ -1,6 +1,6 @@
 // Pins the app to the backend's REAL wire contract. The literal JSON below mirrors what the
 // platform's source returns (verified from backend source 2026-12-17; the live run, plan task 6.1,
-// still has to confirm it against the deployed platform). All names, numbers and tokens are synthetic.
+// confirmed the success shapes against the deployed platform on 2026-12-17). All names, numbers and tokens are synthetic.
 import { createHash } from 'node:crypto';
 
 import {

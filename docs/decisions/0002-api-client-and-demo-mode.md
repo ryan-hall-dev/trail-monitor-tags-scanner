@@ -15,4 +15,4 @@ Date: 2026-12-15 · Status: proposed
 - MSW: an extra dependency and polyfill friction in React Native for no added value at this stage.
 
 **Consequences:**
-- Roster and error JSON shapes are assumed until a live contract check (plan task 6.1) confirms them.
+- Success shapes were confirmed by the live contract check (plan task 6.1, 2026-12-17); error statuses come from the backend source and were not exercised live.

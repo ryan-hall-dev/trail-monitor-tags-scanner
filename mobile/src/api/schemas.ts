@@ -108,8 +108,8 @@ export const lookupResponseSchema = z
 // One roster row. valid_from / valid_until (YYYY-MM-DD) are the tag's own validity window: ignored
 // on purpose (a not-yet-valid tag already reports tag_status "expired"; the roster's expiry is
 // meta.valid_until).
-// ASSUMED (confirm on the live run, task 6.1): tags are minted with qr_token_hash = sha256 of the
-// lowercase 64-hex QR text; that code is not in the scanner endpoints.
+// Confirmed on the live run (task 6.1, 2026-12-17): qr_id_hash = sha256 of the lowercase 64-hex QR
+// text; the test tag's hash was found in the live roster.
 const rosterRiderSchema = z
   .object({
     qr_id_hash: z.string().regex(SHA256_HEX_PATTERN),

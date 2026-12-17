@@ -120,7 +120,7 @@ Builds production and demo bundles and searches them for demo markers. Passes on
 
 ## Connecting to dad's backend (plan task 6.1)
 
-Blocked until dad provides:
+Passed on 2026-12-17. Needs from dad:
 
 1. A dev URL reachable from this Mac over HTTPS (Herd Expose or ngrok).
 2. A fresh activation code (one use; never save it in a file).
@@ -141,7 +141,7 @@ Then:
 
 2. Put the URL (origin only) in `.env.local` as `EXPO_PUBLIC_API_BASE_URL`, with `EXPO_PUBLIC_DEMO_MODE` empty.
 3. Run `npm run ios`, type a fresh code in the app, and scan or deep-link the test tag.
-4. Compare the report with `src/api/schemas.ts` and `src/api/errors.ts`, fix them, and remove the last `// ASSUMED` marker (tag hashing at creation).
+4. Compare the report with `src/api/schemas.ts` and `src/api/errors.ts`, and fix any mismatch.
 
 ## Storage and security
 
@@ -158,7 +158,7 @@ Details: [ADR 0001](../docs/decisions/0001-offline-roster-storage.md).
 ## Known limitations
 
 - Not yet run on a physical iPhone (camera, Face ID, Keychain, sound, haptics), TestFlight, or Android.
-- API response shapes and error codes are assumptions until task 6.1.
+- API success shapes are confirmed live (task 6.1); error statuses come from the backend source and were not exercised live.
 - No manual tag-ID entry, no scan upload, no membership expiry or second contact display (V1 scope; see the plan).
 - Sync runs only while the app is in the foreground (iOS gives no reliable background schedule).
 - The stuck `xcodebuild -runFirstLaunch` / CoreSimulator version mismatch noted in the plan may need an Xcode first-launch repair.

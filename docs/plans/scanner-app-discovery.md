@@ -104,7 +104,7 @@ Status: **Discovery complete. Designs approved. No code written. Waiting on dad'
 
 # Backend contract received from dad (2026-12-15)
 
-Status: implemented by dad, who ran no automated tests and made no live API requests. **Verified from backend source 2026-12-17; live run (6.1) still to confirm.** The exact wire shapes are in "Verified wire contract" below. Base URL is environment-dependent.
+Status: implemented by dad, who ran no automated tests and made no live API requests. **Verified from backend source 2026-12-17; live run (6.1) confirmed the success shapes 2026-12-17.** The exact wire shapes are in "Verified wire contract" below. Base URL is environment-dependent.
 
 ## Endpoints
 
@@ -115,7 +115,7 @@ Status: implemented by dad, who ran no automated tests and made no live API requ
 | Roster      | `GET /api/v1/scanner/roster`               | Bearer token. Returns SHA-256 hashes of QR IDs, rider + ICE details, statuses, `valid_until` (24 h ahead)                                                                                              |
 | Revoke      | Platform admin panel (no app endpoint)     | Backend rejects the device's next request. Reinstating needs a new code, which gives a new UUID and token                                                                                              |
 
-### Verified wire contract (from backend source 2026-12-17; live run (6.1) still to confirm)
+### Verified wire contract (from backend source 2026-12-17; success shapes confirmed by the live run 6.1 on 2026-12-17)
 
 Every success body is wrapped in `data`. Error bodies are Laravel JSON (`{"message": ...}`); the app never reads them, only the status.
 
@@ -128,7 +128,7 @@ Every success body is wrapped in `data`. Error bodies are Laravel JSON (`{"messa
 - `tag_status` is `valid`, `revoked` or `expired` only. A not-yet-valid tag also reports `expired`. A revoked **tag** is a normal 200 with `tag_status: "revoked"`, never an error.
 - Scanner middleware (roster + lookup): `401 {"message": "Scanner authentication required." | "Scanner is not authorized."}` = missing/unknown token or revoked device (the app wipes). `403 {"message": "This club is not active."}` = club inactive only (the app does **not** wipe; Unable to verify with "This club isn’t active. Ask your platform admin."). `429` = throttled (temporary failure; offline fallback / retry later).
 - Roster `qr_id_hash` = sha256 of the lowercase 64-hex QR text (as the app hashes).
-- Still unconfirmed (live run / dad): behaviour against the live DB and RLS, how tags are minted with `qr_token_hash`, and the two open questions in the plan Log of 2026-12-17.
+- Still unconfirmed (dad): error statuses not exercised live, behaviour against the live DB and RLS, and the two open questions in the plan Log of 2026-12-17.
 
 - Activation codes: single-use, expire in 7 days, stored hashed.
 - Offline matching: lowercase the scanned 64-char text, SHA-256 the text itself (do **not** hex-decode), compare with `qr_id_hash`.

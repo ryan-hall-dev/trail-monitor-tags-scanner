@@ -1,6 +1,6 @@
 # Trail Monitor Tags Scanner App: V1
 
-Status: done (Phases 0–5 complete; Phase 6 task 6.1 blocked on dad's backend details)
+Status: done (Phases 0–6 complete; 6.1 live check passed 2026-12-17)
 Branch: feature/scanner-app-v1
 
 ## Goal
@@ -147,7 +147,7 @@ Marshals, entrance staff and responders can scan a rider's QR tag on an iPhone a
     qrId: string;
   }
   ```
-  The wire shapes (everything wrapped in `data`; roster `meta`) are verified from the backend source (2026-12-17); the live run (6.1) still has to confirm them. Only the tag-hash creation stays `// ASSUMED`.
+  The wire shapes (everything wrapped in `data`; roster `meta`) are verified from the backend source (2026-12-17); the the live run (6.1) confirmed the success shapes and tag hashing on 2026-12-17.
 - **Route contract:** `/emergency/[historyId]` (built in 4b.2b, used by 4b.3).
 
 ## Tasks
@@ -358,9 +358,9 @@ Every task is done only when `npm run check` passes and its listed tests pass. T
   - **agent:** implementer.
 - [x] 5.2 `README.md` + `mobile/README.md`: setup, variants, env vars, demo mode, tests, test-QR sheet, connecting to dad's backend. **agent:** general.
 
-### Phase 6: Real backend milestone (blocked on dad)
+### Phase 6: Real backend milestone
 
-- [ ] 6.1 Live contract check. **Blocked until dad provides:**
+- [x] 6.1 Live contract check (passed 2026-12-17). Needed from dad:
   - A dev URL reachable from Ryan's Mac (Herd Expose or ngrok HTTPS).
   - A fresh activation code, from env only.
   - The QR text of one test tag.
@@ -369,6 +369,7 @@ Every task is done only when `npm run check` passes and its listed tests pass. T
   - Run `npm run test:live`, an env-gated Jest suite that never runs in the default `test`: activate → lookup → roster → hash match.
   - Reuse the same credentials in the Simulator via the deep link, so only one code is spent.
   - Confirm the schemas and error table against the live platform (they were verified from source on 2026-12-17), and remove the last `// ASSUMED`.
+  - **Result:** activate (201), roster (200, 1 entry) and lookup (200, `valid`, emergency contact present) all matched the zod schemas with no code change. `meta.valid_until` parses as a date; the test tag's sha256 hash was found in the roster (hashing confirmed). Error statuses were not exercised live (they stay verified from source only).
 
   **agent:** implementer + coordinator. **files:** `mobile/__tests__/live/**`, `mobile/src/api/schemas.ts`, `mobile/src/api/errors.ts`.
 
@@ -407,7 +408,7 @@ Every task is done only when `npm run check` passes and its listed tests pass. T
   - After 4b and 5, run the app in the Simulator and compare screenshots with the DESIGN.md mockups.
 - **Not verifiable here:**
   - Real camera scanning, real Face ID and Keychain enforcement need a physical iPhone and Apple developer signing (a later milestone).
-  - The live backend needs 6.1.
+  - The live backend contract was checked in 6.1 (2026-12-17).
 
 ## Log
 
@@ -498,3 +499,4 @@ Every task is done only when `npm run check` passes and its listed tests pass. T
   - **Club inactive (403):** new `ClubInactiveError`. No wipe, no roster fallback, and the old "lookup 403, re-check the roster" logic is deleted. A scan is Unable to verify with the new reason `club_inactive` ("Club not active": "This club isn’t active. Ask your platform admin."; DB migration 2 rebuilds `scan_history` to allow it); a failed sync shows the same sentence in Settings. 401 stays the only wipe.
   - **Other:** 429 on lookup/roster is a temporary failure (offline fallback). Lookup 422 (malformed `qr_id`, which the app already prevents) is an unexpected status, same fallback. Failure bodies are no longer read or parsed. Fake API, fixtures, live test, Maestro flows (`activate-rejected.yaml` replaces `activate-rejected-and-expired.yaml`) and READMEs follow the same shapes; new `__tests__/api/backendContract.test.ts` pins literal samples and every status mapping.
   - **Open questions for dad:** (1) Is the 403 "This club is not active." only about the club being switched off, and should a device of an inactive club stay usable offline? (we currently refuse to use the stored roster on a lookup 403 and show Unable to verify). (2) A lost activate response (timeout after the server spent the single-use code) burns the code with no way to retry; can a retry with the same code and device be made idempotent, or is a new code the only route? (the app hints "ask for a new code" after a timeout).
+- 2026-12-17: Task 6.1 done. `npm run test:live` against dad's Expose share: activate 201, roster 200 and lookup 200 all MATCH the schemas, so `mobile/src/api` needed no change. Confirmed: `meta.valid_until` parses as a date, `club_name` is present in activate and roster meta, the tag hash is sha256 of the lowercase 64-hex QR text, and the emergency contact is present. Earlier runs against a dead Expose URL returned an Expose HTML 404, which the app already reads as "Couldn’t reach the server". Not confirmed live: error statuses (401/403/422/429) and live DB/RLS behaviour; the two open questions for dad (inactive club offline, idempotent activate retry) remain.

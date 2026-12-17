@@ -44,7 +44,7 @@ V1 is built (all screens, offline roster, lock, demo mode). Automated checks pas
 - Real Face ID and Keychain behaviour (physical iPhone).
 - TestFlight / App Store release (needs Apple developer signing; the production bundle ID `com.trailmonitortags.scanner` is a placeholder).
 - Android (not built or tested).
-- **The live backend contract.** The response shapes and error codes are assumptions (marked `// ASSUMED` in the code) until plan task 6.1 runs. That task is blocked until dad provides three things: a dev URL reachable from Ryan's Mac (HTTPS), a fresh activation code, and the QR text of one test tag. See "Connecting to dad's backend" in [`mobile/README.md`](mobile/README.md).
+- **The live backend contract.** Plan task 6.1 passed on 2026-12-17: activate, roster and lookup all matched the app's schemas against dad's live platform. Still unconfirmed: the error statuses (not exercised live) and live DB/RLS behaviour. See "Connecting to dad's backend" in [`mobile/README.md`](mobile/README.md).
 
 ## Links
 
