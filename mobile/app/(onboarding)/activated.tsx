@@ -26,7 +26,7 @@ export default function ActivatedScreen() {
       iconName="checkmark"
       title="Device activated"
       subtitle={clubName}
-      supportingText="Unlock with Face ID, Touch ID or your device passcode. This protects rider details on this device and downloads your club's roster."
+      supportingText="Unlock with Face ID, Touch ID or your device passcode. This protects rider details on this device and downloads your club’s roster."
       actions={
         <Button
           testID="first-unlock-button"
@@ -40,14 +40,14 @@ export default function ActivatedScreen() {
       {clubName === undefined && (
         <OnboardingInlineMessage
           tone="info"
-          message="Your club's details download in the next step."
+          message="Your club’s details download in the next step."
         />
       )}
       {didUnlockFail && (
         <OnboardingInlineMessage
           testID="first-unlock-error"
           tone="error"
-          message="Unlock didn't work. Try again to continue."
+          message="Unlock didn’t work. Try again to continue."
         />
       )}
     </OnboardingStepLayout>

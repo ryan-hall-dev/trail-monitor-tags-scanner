@@ -8,7 +8,15 @@
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { useKeepAwake } from 'expo-keep-awake';
 import { useEffect, useState, type ReactNode } from 'react';
-import { ActivityIndicator, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import {
+  AccessibilityInfo,
+  ActivityIndicator,
+  Linking,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 
 import { useRosterSync } from '../../app-shell/AppShellProvider';
 import { Button } from '../../components/Button';
@@ -39,6 +47,8 @@ export const SCAN_RESULT_OVERLAY_TEST_ID = 'scan-result-overlay';
 export const SCANNER_CONTENT_TEST_ID = 'scanner-content';
 export const SCANNER_SCREEN_TITLE = 'Scan';
 export const VERIFICATION_FAILED_MESSAGE = 'Unable to verify this tag. Try scanning it again.';
+export const CHECKING_TAG_MESSAGE = 'Checking tag…';
+export const SCAN_STATUS_MESSAGE_TEST_ID = 'scan-status-message';
 
 const TORCH_BUTTON_SIZE = 56;
 const TORCH_ICON_SIZE = 28;
@@ -218,26 +228,38 @@ export function ScannerScreen({ isScreenFocused }: ScannerScreenProps) {
     );
   };
 
+  // The "Checking tag…" / failure message. Announced explicitly because iOS ignores live regions
+  // and role=alert; on a solid header-colour box (not the camera scrim) so it stays readable in
+  // sunlight (onHeader on headerBackground: 10.79:1).
+  const scanStatusMessageText =
+    scanFlowPhase.kind === 'verifying'
+      ? CHECKING_TAG_MESSAGE
+      : isVerificationFailureShown
+        ? VERIFICATION_FAILED_MESSAGE
+        : null;
+
+  useEffect(() => {
+    if (scanStatusMessageText !== null) {
+      AccessibilityInfo.announceForAccessibility(scanStatusMessageText);
+    }
+  }, [scanStatusMessageText]);
+
   const scanStatusMessage =
-    scanFlowPhase.kind === 'verifying' ? (
+    scanStatusMessageText === null ? null : (
       <View
-        style={[styles.scanStatus, { backgroundColor: colors.overlayScrim }]}
-        accessibilityLiveRegion="polite"
+        testID={SCAN_STATUS_MESSAGE_TEST_ID}
+        style={[styles.scanStatus, { backgroundColor: colors.headerBackground }]}
       >
-        <ActivityIndicator color={colors.onHeader} />
-        <Text style={[styles.scanStatusText, { color: colors.onHeader }]}>Checking tag…</Text>
-      </View>
-    ) : isVerificationFailureShown ? (
-      <View
-        style={[styles.scanStatus, { backgroundColor: colors.overlayScrim }]}
-        accessibilityRole="alert"
-      >
-        <Icon name="alert-circle-outline" size={20} color={colors.onHeader} />
+        {scanFlowPhase.kind === 'verifying' ? (
+          <ActivityIndicator color={colors.onHeader} />
+        ) : (
+          <Icon name="alert-circle-outline" size={20} color={colors.onHeader} />
+        )}
         <Text style={[styles.scanStatusText, { color: colors.onHeader }]}>
-          {VERIFICATION_FAILED_MESSAGE}
+          {scanStatusMessageText}
         </Text>
       </View>
-    ) : null;
+    );
 
   return (
     <View style={[styles.screen, { backgroundColor: colors.background }]}>
@@ -249,6 +271,8 @@ export function ScannerScreen({ isScreenFocused }: ScannerScreenProps) {
           <ConnectivityPill
             isOnline={isOnline}
             lastSyncedAt={rosterSyncStatus.lastSyncedAt}
+            rosterValidUntil={rosterSyncStatus.rosterValidUntil}
+            hasLastSyncFailed={rosterSyncStatus.lastErrorKind !== undefined}
             onSyncPress={syncRosterNow}
             isSyncing={rosterSyncStatus.state === 'syncing'}
           />
@@ -331,6 +355,7 @@ export function ScannerScreen({ isScreenFocused }: ScannerScreenProps) {
               historyId={scanFlowPhase.verifiedScan.historyId}
               onScanNext={resumeScanning}
               onSyncNow={syncRosterNow}
+              rosterLastSyncedAt={rosterSyncStatus.lastSyncedAt}
             />
           </View>
         )}

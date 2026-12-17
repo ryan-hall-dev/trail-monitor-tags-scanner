@@ -1,6 +1,6 @@
 // Deactivate this device (plan Decisions "Deactivation (Q22/Q25)"): confirm with the warning,
 // re-authenticate, then wipe locally. The backend is not told; the device stays registered until a
-// Platform admin revokes it. After the wipe the root gate shows onboarding.
+// platform admin revokes it. After the wipe the root gate shows onboarding.
 import { useState } from 'react';
 import { Alert } from 'react-native';
 
@@ -10,7 +10,7 @@ import { requestReauthentication } from '../../session/reauth';
 
 export const DEACTIVATION_CONFIRM_TITLE = 'Deactivate this device?';
 export const DEACTIVATION_WARNING =
-  'This removes the roster and today’s history from this phone. The device stays registered until a Platform admin revokes it.';
+  'This removes the roster and today’s history from this phone. The device stays registered until a platform admin revokes it.';
 export const DEACTIVATION_CONFIRM_BUTTON_LABEL = 'Deactivate';
 export const DEACTIVATION_REAUTHENTICATION_REASON = 'Deactivate this device';
 export const DEACTIVATION_NOT_CONFIRMED_MESSAGE =

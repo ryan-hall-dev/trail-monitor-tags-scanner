@@ -51,4 +51,4 @@ tags:
     visible:
       id: 'scanner-content'
     timeout: 10000
-- assertVisible: '0 scans today'
+- assertVisible: '0 scans today.*'

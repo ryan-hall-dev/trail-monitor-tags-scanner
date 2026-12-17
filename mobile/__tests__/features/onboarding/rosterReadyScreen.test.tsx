@@ -10,6 +10,7 @@ import {
 } from '../../../src/session/sessionStore';
 import { hydrateAppSettingsFromStorage } from '../../../src/settings/settingsStore';
 import { cameraMock } from '../../../test-support/cameraMock';
+import { pinDateOnly } from '../../../test-support/pinDateOnly';
 import { COLOR_SCHEMES, renderWithTheme } from '../../components/renderWithTheme';
 
 const mockRosterSync = { syncNow: jest.fn<Promise<SyncOutcome>, [string]>() };
@@ -31,25 +32,9 @@ function simulateSuccessfulSync(): Promise<SyncOutcome> {
 
 // Only Date is faked: the screen words dates as Today/Tomorrow/"17 Dec" relative to the real clock.
 const PINNED_NOW = new Date('2026-12-15T12:00:00.000Z');
-const EVERYTHING_EXCEPT_DATE = [
-  'hrtime',
-  'nextTick',
-  'performance',
-  'queueMicrotask',
-  'requestAnimationFrame',
-  'cancelAnimationFrame',
-  'requestIdleCallback',
-  'cancelIdleCallback',
-  'setImmediate',
-  'clearImmediate',
-  'setInterval',
-  'clearInterval',
-  'setTimeout',
-  'clearTimeout',
-] as const;
 
 beforeEach(() => {
-  jest.useFakeTimers({ now: PINNED_NOW, doNotFake: [...EVERYTHING_EXCEPT_DATE] });
+  pinDateOnly(PINNED_NOW);
   jest.clearAllMocks();
   hydrateAppSettingsFromStorage();
   resetSessionStoreForTests();
@@ -101,7 +86,7 @@ describe('Roster ready screen', () => {
 
       expect(screen.getByRole('header', { name: 'Roster not downloaded' })).toBeOnTheScreen();
       expect(screen.getByRole('alert')).toHaveAccessibleName(
-        "Couldn't download the roster. Check your connection and try again.",
+        'Couldn’t download the roster. Check your connection and try again.',
       );
       expect(screen.queryByRole('button', { name: 'Start scanning' })).toBeNull();
 

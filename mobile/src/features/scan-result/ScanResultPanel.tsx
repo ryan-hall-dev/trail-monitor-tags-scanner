@@ -6,7 +6,12 @@
 // - Valid resets itself after 3 s. The countdown pauses while the user touches the panel and while
 //   this screen is not focused (the ICE route is pushed on top while the panel stays mounted); it
 //   restarts from 3 when it may run again. Other statuses wait for "Scan next".
-// - Feedback (sound/haptic) and the VoiceOver announcement run once per scan (per historyId).
+// - With a screen reader (VoiceOver/TalkBack) on, Valid never auto-resets: it shows "Tap Scan next to
+//   continue." and waits, so the result is not taken away while it is being read.
+// - Offline results show the Offline marker, Unable to verify included (only the roster sync time,
+//   never personal data).
+// - Feedback (sound/haptic) and the VoiceOver announcement run once per scan (per historyId). The
+//   panel is not a live region, so the countdown text is never re-read every second.
 import { useIsFocused, useRouter } from 'expo-router';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { AccessibilityInfo, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -17,6 +22,7 @@ import { StatusBadge } from '../../components/StatusBadge';
 import { scanStatusAllowsPersonalData } from '../../domain/scanStatusRules';
 import type { ScanResult } from '../../domain/types';
 import { playScanFeedback } from '../../feedback/scanFeedback';
+import { logger } from '../../logging/logger';
 import { recordAppActivity } from '../../session/appLock';
 import { getCurrentSettings } from '../../settings/settingsStore';
 import { useTheme } from '../../theme/ThemeProvider';
@@ -25,10 +31,12 @@ import {
   VALID_AUTO_RESET_SECONDS,
   buildResultAnnouncement,
   describeAutoResetCountdown,
+  describeOfflineRosterSync,
   describeOfflineVerification,
   describePreviouslyScanned,
   describeRiderDetailLine,
   getNoPersonalDataExplanation,
+  SCREEN_READER_SCAN_NEXT_PROMPT,
 } from './scanResultCopy';
 
 export interface ScanResultPanelProps {
@@ -39,21 +47,52 @@ export interface ScanResultPanelProps {
   onScanNext: () => void;
   /** Called by the "Sync now" action on Unable to verify (roster/connection reasons). */
   onSyncNow?: () => void;
+  /**
+   * The session's last roster sync, for the Offline marker of an Unable to verify result (those
+   * carry no rosterSyncedAt of their own).
+   */
+  rosterLastSyncedAt?: string;
 }
 
 const COUNTDOWN_TICK_MILLISECONDS = 1000;
 // Long enough for the push to blur this screen; if it has not, the press is treated as lost.
 const EMERGENCY_CONTACT_OPENING_SAFETY_TIMEOUT_MILLISECONDS = 2000;
 
+function useIsScreenReaderEnabled(): boolean {
+  const [isScreenReaderEnabled, setIsScreenReaderEnabled] = useState(false);
+  useEffect(() => {
+    let isCurrent = true;
+    AccessibilityInfo.isScreenReaderEnabled()
+      .then((isEnabled) => {
+        if (isCurrent) setIsScreenReaderEnabled(isEnabled);
+      })
+      .catch((screenReaderQueryError: unknown) => {
+        // Unknown: keep the sighted default (countdown runs); the change event still applies later.
+        logger.warn('scan_result.screen_reader_query_failed', { error: screenReaderQueryError });
+      });
+    const screenReaderSubscription = AccessibilityInfo.addEventListener(
+      'screenReaderChanged',
+      setIsScreenReaderEnabled,
+    );
+    return () => {
+      isCurrent = false;
+      screenReaderSubscription.remove();
+    };
+  }, []);
+  return isScreenReaderEnabled;
+}
+
 export function ScanResultPanel({
   scanResult,
   historyId,
   onScanNext,
   onSyncNow,
+  rosterLastSyncedAt,
 }: ScanResultPanelProps) {
   const { colors, statusColors } = useTheme();
   const router = useRouter();
   const isFocused = useIsFocused();
+  const isScreenReaderEnabled = useIsScreenReaderEnabled();
   const [isUserTouchingPanel, setIsUserTouchingPanel] = useState(false);
   const [autoResetSecondsRemaining, setAutoResetSecondsRemaining] =
     useState(VALID_AUTO_RESET_SECONDS);
@@ -66,7 +105,8 @@ export function ScanResultPanel({
   const lastResultHistoryIdRef = useRef<string | null>(null);
 
   const isValidResult = scanResult.status === 'valid';
-  const isAutoResetRunning = isValidResult && isFocused && !isUserTouchingPanel;
+  const isAutoResetRunning =
+    isValidResult && isFocused && !isUserTouchingPanel && !isScreenReaderEnabled;
 
   const handleNewResult = useEffectEvent(() => {
     recordAppActivity();
@@ -141,7 +181,6 @@ export function ScanResultPanel({
     <View
       testID="scan-result-panel"
       style={[styles.container, { backgroundColor: colors.background }]}
-      accessibilityLiveRegion="polite"
       onTouchStart={() => {
         recordAppActivity();
         setIsUserTouchingPanel(true);
@@ -155,7 +194,10 @@ export function ScanResultPanel({
         {scanStatusAllowsPersonalData(scanResult.status) ? (
           <RiderDetails scanResult={scanResult} />
         ) : (
-          <NoPersonalDataReason scanResult={scanResult} />
+          <NoPersonalDataReason
+            scanResult={scanResult}
+            rosterSyncedAt={scanResult.rosterSyncedAt ?? rosterLastSyncedAt}
+          />
         )}
 
         <View style={styles.actions}>
@@ -189,7 +231,15 @@ export function ScanResultPanel({
           />
         </View>
 
-        {isValidResult && (
+        {isValidResult && isScreenReaderEnabled && (
+          <Text
+            testID="scan-result-scan-next-prompt"
+            style={[styles.supportText, { color: colors.textSecondary }]}
+          >
+            {SCREEN_READER_SCAN_NEXT_PROMPT}
+          </Text>
+        )}
+        {isValidResult && !isScreenReaderEnabled && (
           <View testID="scan-result-auto-reset" style={styles.countdown}>
             <View
               style={[styles.countdownTrack, { backgroundColor: colors.border }]}
@@ -237,24 +287,7 @@ function RiderDetails({ scanResult }: { scanResult: ScanResult }) {
         <Text style={[styles.bodyText, { color: colors.textPrimary }]}>{riderDetailLine}</Text>
       )}
       {scanResult.source === 'offline' && (
-        <View
-          testID="scan-result-offline-badge"
-          accessible
-          accessibilityRole="text"
-          accessibilityLabel={`Offline. ${describeOfflineVerification(scanResult.rosterSyncedAt)}`}
-          style={[styles.offlineBadge, { borderColor: colors.border }]}
-        >
-          <Icon
-            testID="scan-result-offline-badge-icon-cloud-offline-outline"
-            name="cloud-offline-outline"
-            size={18}
-            color={colors.textPrimary}
-          />
-          <Text style={[styles.offlineLabel, { color: colors.textPrimary }]}>Offline</Text>
-          <Text style={[styles.supportText, { color: colors.textSecondary }]}>
-            {describeOfflineVerification(scanResult.rosterSyncedAt)}
-          </Text>
-        </View>
+        <OfflineBadge detailText={describeOfflineVerification(scanResult.rosterSyncedAt)} />
       )}
       {scanResult.previouslyScannedAt !== undefined && (
         <View style={styles.noticeRow}>
@@ -268,8 +301,15 @@ function RiderDetails({ scanResult }: { scanResult: ScanResult }) {
   );
 }
 
-// Reads only the status and reason: never the rider, club or contact fields (Q7).
-function NoPersonalDataReason({ scanResult }: { scanResult: ScanResult }) {
+// Reads only the status, reason, source and roster sync time: never the rider, club or contact
+// fields (Q7).
+function NoPersonalDataReason({
+  scanResult,
+  rosterSyncedAt,
+}: {
+  scanResult: ScanResult;
+  rosterSyncedAt: string | undefined;
+}) {
   const { colors } = useTheme();
   const explanation = getNoPersonalDataExplanation(scanResult);
 
@@ -277,6 +317,34 @@ function NoPersonalDataReason({ scanResult }: { scanResult: ScanResult }) {
     <View style={styles.section}>
       <Text style={[styles.reasonTitle, { color: colors.textPrimary }]}>{explanation.title}</Text>
       <Text style={[styles.bodyText, { color: colors.textSecondary }]}>{explanation.detail}</Text>
+      {scanResult.source === 'offline' && (
+        <OfflineBadge detailText={describeOfflineRosterSync(rosterSyncedAt)} />
+      )}
+    </View>
+  );
+}
+
+// DESIGN.md "Offline results": cloud-offline icon, "Offline" and the roster sync detail.
+function OfflineBadge({ detailText }: { detailText: string | undefined }) {
+  const { colors } = useTheme();
+  return (
+    <View
+      testID="scan-result-offline-badge"
+      accessible
+      accessibilityRole="text"
+      accessibilityLabel={detailText === undefined ? 'Offline' : `Offline. ${detailText}`}
+      style={[styles.offlineBadge, { borderColor: colors.border }]}
+    >
+      <Icon
+        testID="scan-result-offline-badge-icon-cloud-offline-outline"
+        name="cloud-offline-outline"
+        size={18}
+        color={colors.textPrimary}
+      />
+      <Text style={[styles.offlineLabel, { color: colors.textPrimary }]}>Offline</Text>
+      {detailText !== undefined && (
+        <Text style={[styles.supportText, { color: colors.textSecondary }]}>{detailText}</Text>
+      )}
     </View>
   );
 }

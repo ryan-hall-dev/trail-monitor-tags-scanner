@@ -89,7 +89,7 @@ Marshals, entrance staff and responders can scan a rider's QR tag on an iPhone a
   - The DB closes before its file is deleted.
   - An interrupted wipe (key without DB, DB without key, key without token) is finished on the next launch.
 - **Revocation (Q21/Q26):** wipe the token, UUID, DB and key, then show Access Revoked. Recovery needs a new activation code.
-- **Deactivation (Q22/Q25):** re-authentication, then a local wipe, with a warning that the device stays registered until a Platform admin revokes it.
+- **Deactivation (Q22/Q25):** re-authentication, then a local wipe, with a warning that the device stays registered until a platform admin revokes it.
 - **Sync (Q11):** on launch, on foreground, on network regain, every 15 min while in the foreground, and manually. Timeout 15 s, 2 retries with backoff.
 - **Timeouts:** lookup 2 s, activate 10 s. Every request uses an `AbortController`.
 - **Activation:** the user enters only the code. `device_name` comes from `expo-device` (fallback "iPhone"), and `platform` is `ios`.
@@ -433,3 +433,17 @@ Every task is done only when `npm run check` passes and its listed tests pass. T
   - New scripts: `npm run e2e:build` and `npm run e2e:test -- <udid> <flow>`. The e2e app builds in about 3.5 min (JS-only rebuild 15–30 s).
   - Maestro 2.14.0 drives the iOS 26.5 Simulator headless (Xcode 27.3 has no Simulator.app). The iOS "Open in app?" alert for custom-scheme links is primed by a separate Maestro run first. Smoke flows pass on the iPhone 17 Pro and Pro Max concurrently.
   - Visual finding from the first real screenshot: the status bar text is black on the dark Forest header (poor contrast); to fix.
+- 2026-12-17: UI/accessibility fix round (History, Settings, Emergency, DESIGN.md).
+  - History: the stats card shows **unique riders** next to the total (distinct tags among Valid/Expired/Revoked today; Unable to verify and Invalid QR never count, discovery Q23), also in its VoiceOver label. Rows without a chevron reserve its width so the time column aligns.
+  - VoiceOver: `InlineMessage` and the History re-auth banner announce themselves when they appear or change. The banner now reads "Couldn’t confirm it’s you. Tap the scan again to view the emergency contact."
+  - Settings: Appearance is three inline radio rows (System / Light / Dark) instead of a 4-button alert, which Android cannot show (max 3 buttons). Maestro `settings-toggles.yaml` uses the new row ids.
+  - Emergency: the phone number uses `section` size, "This scan is no longer available." has its full stop, and the "can’t place the call" notice is announced.
+  - DESIGN.md records: no Valid auto-reset with a screen reader on ("Tap Scan next to continue."), the result appears instantly (no animation in V1), Increase Contrast is not handled in V1, the Emergency "Back" button and title-size rider name, the "No offline roster" / "Sync failed" pill states, inline Appearance rows, unique riders, and one term "platform admin".
+  - API and scan logic (same round):
+    - **Roster rows are validated per row:** one malformed rider record is dropped instead of failing the whole roster; only the drop count is logged (no PII).
+    - **`valid_until` format** is still to confirm in task 6.1: ISO 8601 with an offset or `Z` is assumed; a zoneless Laravel `YYYY-MM-DD HH:mm:ss` is rejected rather than guessed.
+    - **Rejected activation code:** only a JSON 404 counts as "code not recognised". A non-JSON 404 (dead tunnel page, missing route; seen in the first live run) reads as "Couldn’t reach the server".
+    - **Offline unknown tag:** "Not on the offline roster" with **Sync now** (the rider may have been added since the last sync); the online copy stays "Tag not recognised". An offline Unable to verify shows the Offline badge with the roster sync time only.
+    - **Duplicate filter:** Valid, Expired, Revoked and Invalid QR all hold the 10 s window, including after Scan next (the tag is usually still in the frame). Only Unable to verify and a failed verification free the tag at once, so a retry or Sync now works immediately.
+    - **Task 6.1:** the credential-reuse deep link check is dropped; it would need a second activation code.
+  - Header and Settings: no Online/Offline indicator (Settings "Connection, Checking…") until the first network state arrives; the sync pill shows a day prefix when the last sync was not today. Copy uses curly apostrophes throughout; the already-activated Activate screen is titled "Finish setup".

@@ -31,7 +31,7 @@ describe('Activated screen', () => {
     async (scheme) => {
       await renderWithTheme(<ActivatedScreen />, scheme);
       expect(screen.getByRole('header', { name: 'Device activated' })).toBeOnTheScreen();
-      expect(screen.getByText("Your club's details download in the next step.")).toBeOnTheScreen();
+      expect(screen.getByText('Your club’s details download in the next step.')).toBeOnTheScreen();
       expect(screen.getByText(/Face ID, Touch ID or your device passcode/)).toBeOnTheScreen();
       expect(screen.getByRole('button', { name: 'Unlock and continue' })).toBeOnTheScreen();
     },
@@ -41,7 +41,7 @@ describe('Activated screen', () => {
     sessionStore.setState({ clubName: 'Synthetic Valley Club' });
     await renderWithTheme(<ActivatedScreen />, 'light');
     expect(screen.getByText('Synthetic Valley Club')).toBeOnTheScreen();
-    expect(screen.queryByText("Your club's details download in the next step.")).toBeNull();
+    expect(screen.queryByText('Your club’s details download in the next step.')).toBeNull();
   });
 
   it('runs the first authentication through unlockApp and moves to the roster step', async () => {
@@ -59,7 +59,7 @@ describe('Activated screen', () => {
     await fireEvent.press(getUnlockButton());
 
     expect(screen.getByRole('alert')).toHaveAccessibleName(
-      "Unlock didn't work. Try again to continue.",
+      'Unlock didn’t work. Try again to continue.',
     );
     expect(mockRouter.replace).not.toHaveBeenCalled();
 

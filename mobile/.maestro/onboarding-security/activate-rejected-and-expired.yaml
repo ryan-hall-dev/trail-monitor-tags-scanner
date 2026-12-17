@@ -22,7 +22,7 @@ tags:
     visible:
       id: 'activation-error'
     timeout: 15000
-- assertVisible: "That code wasn't recognised. Check it and try again."
+- assertVisible: 'That code wasn’t recognised. Check it and try again.'
 # The field keeps what was typed, so it can be corrected.
 - assertVisible:
     id: 'activation-code-input'

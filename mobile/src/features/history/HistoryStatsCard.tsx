@@ -1,4 +1,4 @@
-// Today's totals (DESIGN.md "History"): total scans, then one row per status with the small
+// Today's totals (DESIGN.md "History"): total scans and unique riders, then one row per status with the small
 // StatusBadge (icon + label, so colour is never the only signal) and its count.
 import { StyleSheet, Text, View } from 'react-native';
 
@@ -13,6 +13,18 @@ export function describeScanCount(scanCount: number): string {
   return scanCount === 1 ? 'scan' : 'scans';
 }
 
+export function describeUniqueRiderCount(uniqueRiderCount: number): string {
+  return uniqueRiderCount === 1 ? 'unique rider' : 'unique riders';
+}
+
+/** VoiceOver label for the totals row, e.g. "6 scans today, 4 unique riders". */
+export function describeTotalsForAccessibility(stats: TodayScanStats): string {
+  return (
+    `${stats.totalScanCount} ${describeScanCount(stats.totalScanCount)} today, ` +
+    `${stats.uniqueRiderCount} ${describeUniqueRiderCount(stats.uniqueRiderCount)}`
+  );
+}
+
 export function HistoryStatsCard({ stats }: { stats: TodayScanStats }) {
   const { colors } = useTheme();
   return (
@@ -20,15 +32,25 @@ export function HistoryStatsCard({ stats }: { stats: TodayScanStats }) {
       <View
         accessible
         accessibilityRole="text"
-        accessibilityLabel={`${stats.totalScanCount} ${describeScanCount(stats.totalScanCount)} today`}
-        style={styles.totalRow}
+        accessibilityLabel={describeTotalsForAccessibility(stats)}
+        style={styles.totalsRow}
       >
-        <Text style={[styles.totalCount, { color: colors.textPrimary }]}>
-          {stats.totalScanCount}
-        </Text>
-        <Text style={[styles.totalLabel, { color: colors.textPrimary }]}>
-          {describeScanCount(stats.totalScanCount)}
-        </Text>
+        <View style={styles.total}>
+          <Text style={[styles.totalCount, { color: colors.textPrimary }]}>
+            {stats.totalScanCount}
+          </Text>
+          <Text style={[styles.totalLabel, { color: colors.textPrimary }]}>
+            {describeScanCount(stats.totalScanCount)}
+          </Text>
+        </View>
+        <View style={styles.total}>
+          <Text style={[styles.totalCount, { color: colors.textPrimary }]}>
+            {stats.uniqueRiderCount}
+          </Text>
+          <Text style={[styles.totalLabel, { color: colors.textPrimary }]}>
+            {describeUniqueRiderCount(stats.uniqueRiderCount)}
+          </Text>
+        </View>
       </View>
       {SCAN_STATUSES.map((status) => (
         <View key={status}>
@@ -53,11 +75,18 @@ export function HistoryStatsCard({ stats }: { stats: TodayScanStats }) {
 }
 
 const styles = StyleSheet.create({
-  totalRow: {
+  // Wraps the unique riders under the total at large Dynamic Type sizes instead of truncating.
+  totalsRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    columnGap: SPACING.lg,
+    rowGap: SPACING.xs,
+    paddingBottom: SPACING.sm,
+  },
+  total: {
     flexDirection: 'row',
     alignItems: 'baseline',
     gap: SPACING.sm,
-    paddingBottom: SPACING.sm,
   },
   totalCount: {
     ...TYPOGRAPHY.stat,

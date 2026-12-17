@@ -1,7 +1,7 @@
 // Onboarding step 1 (plan task 4b.1): enter the single-use activation code.
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { StyleSheet, TextInput, View } from 'react-native';
+import { StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { Button } from '../../src/components/Button';
 import {
@@ -26,7 +26,7 @@ export default function ActivateScreen() {
     return (
       <OnboardingStepLayout
         iconName="checkmark"
-        title="Activate this device"
+        title="Finish setup"
         supportingText="This device is already activated. Continue to finish setting it up."
         actions={
           <Button
@@ -75,6 +75,15 @@ function ActivationCodeForm({ onActivated }: { onActivated: () => void }) {
       }
     >
       <View style={styles.form}>
+        {/* Visible label (the placeholder disappears once typing starts). Hidden from screen readers:
+            the field below carries the same accessibilityLabel, so it is not read twice. */}
+        <Text
+          style={[styles.codeFieldLabel, { color: colors.textSecondary }]}
+          accessibilityElementsHidden
+          importantForAccessibility="no"
+        >
+          Activation code
+        </Text>
         <TextInput
           testID="activation-code-input"
           value={activationCode}
@@ -115,6 +124,9 @@ function ActivationCodeForm({ onActivated }: { onActivated: () => void }) {
 const styles = StyleSheet.create({
   form: {
     gap: SPACING.sm,
+  },
+  codeFieldLabel: {
+    ...TYPOGRAPHY.support,
   },
   codeField: {
     ...TYPOGRAPHY.bodyStrong,

@@ -155,13 +155,40 @@ describe('historyRepository', () => {
         unable_to_verify: 0,
         invalid_qr: 1,
       },
+      uniqueRiderCount: 1,
     });
+  });
+
+  it('counts unique riders today from Valid, Expired and Revoked scans only', async () => {
+    const THIRD_QR_ID = '3'.repeat(64);
+    await insertScanSnapshot(buildHistoryEntry('yesterday', YESTERDAY_LATE, { qrId: THIRD_QR_ID }));
+    await insertScanSnapshot(buildHistoryEntry('first-valid', TODAY_MORNING));
+    await insertScanSnapshot(buildHistoryEntry('first-again', TODAY_NOON, { status: 'expired' }));
+    await insertScanSnapshot(
+      buildHistoryEntry('second-revoked', TODAY_NOON, { qrId: SECOND_QR_ID, status: 'revoked' }),
+    );
+    await insertScanSnapshot(
+      buildHistoryEntry('unable', TODAY_NOON, {
+        qrId: THIRD_QR_ID,
+        status: 'unable_to_verify',
+        reason: 'unknown_tag',
+      }),
+    );
+    await insertScanSnapshot(
+      buildHistoryEntry('invalid', TODAY_NOON, { qrId: 'not-hex', status: 'invalid_qr' }),
+    );
+
+    const todayStats = await getTodayStats(TODAY_NOON);
+
+    expect(todayStats.totalScanCount).toBe(5);
+    expect(todayStats.uniqueRiderCount).toBe(2);
   });
 
   it('returns all-zero stats for an empty day', async () => {
     const emptyStats = await getTodayStats(TODAY_NOON);
 
     expect(emptyStats.totalScanCount).toBe(0);
+    expect(emptyStats.uniqueRiderCount).toBe(0);
     expect(Object.values(emptyStats.scanCountByStatus)).toEqual([0, 0, 0, 0, 0]);
   });
 

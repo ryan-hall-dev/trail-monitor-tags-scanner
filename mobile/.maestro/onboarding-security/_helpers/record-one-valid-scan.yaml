@@ -13,5 +13,5 @@ appId: com.trailmonitortags.scanner.demo
     timeout: 10000
 # The Valid result auto-resets after 3 s, back to the scanner with the count updated.
 - extendedWaitUntil:
-    visible: '1 scan today'
+    visible: '1 scan today.*'
     timeout: 15000

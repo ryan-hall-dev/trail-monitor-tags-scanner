@@ -7,7 +7,7 @@ tags:
 ---
 - runFlow: ../_shared/launch-clean.yaml
 - runFlow: ../_shared/activate-demo-device.yaml
-- assertVisible: '0 scans today'
+- assertVisible: '0 scans today.*'
 - takeScreenshot: scanning-scan-tab-light
 
 # Valid with a contact: rider + club + Emergency contact + countdown. Assert at once (3 s reset).
@@ -83,6 +83,9 @@ tags:
     text: 'Unable to verify'
 - assertVisible: 'Unrecognised tag status'
 - runFlow: subflows/assert-no-personal-data.yaml
+# Online lookup: no Offline badge.
+- assertNotVisible:
+    id: 'scan-result-offline-badge'
 - takeScreenshot: scanning-result-unable-unrecognised-light
 - runFlow: subflows/dismiss-result.yaml
 
@@ -96,6 +99,9 @@ tags:
     text: 'Unable to verify'
 - assertVisible: 'Tag not recognised'
 - runFlow: subflows/assert-no-personal-data.yaml
+# Online lookup: no Offline badge.
+- assertNotVisible:
+    id: 'scan-result-offline-badge'
 - takeScreenshot: scanning-result-unable-other-club-light
 - runFlow: subflows/dismiss-result.yaml
 
@@ -109,6 +115,9 @@ tags:
     text: 'Unable to verify'
 - assertVisible: 'Tag not recognised'
 - runFlow: subflows/assert-no-personal-data.yaml
+# Online lookup: no Offline badge.
+- assertNotVisible:
+    id: 'scan-result-offline-badge'
 - takeScreenshot: scanning-result-unable-unknown-light
 - runFlow: subflows/dismiss-result.yaml
 
@@ -122,8 +131,11 @@ tags:
     text: 'Invalid QR'
 - assertVisible: 'This isn’t a Trail Monitor Tags code'
 - runFlow: subflows/assert-no-personal-data.yaml
+# Online lookup: no Offline badge.
+- assertNotVisible:
+    id: 'scan-result-offline-badge'
 - takeScreenshot: scanning-result-invalid-light
 - runFlow: subflows/dismiss-result.yaml
 
 # Every scan above was stored: 8 different payloads, none filtered as duplicates.
-- assertVisible: '8 scans today'
+- assertVisible: '8 scans today.*'

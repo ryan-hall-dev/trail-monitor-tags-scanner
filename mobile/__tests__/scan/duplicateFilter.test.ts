@@ -91,6 +91,31 @@ describe('createDuplicateScanFilter', () => {
     ).toBe(true);
   });
 
+  it('accepts a payload again at once after allowPayloadAgain (whitespace-insensitive)', () => {
+    const duplicateScanFilter = createDuplicateScanFilter();
+    duplicateScanFilter.shouldIgnoreDuplicateScan(FIRST_QR_ID, FIRST_SCAN_AT);
+    duplicateScanFilter.shouldIgnoreDuplicateScan(SECOND_QR_ID, FIRST_SCAN_AT);
+
+    duplicateScanFilter.allowPayloadAgain(` ${FIRST_QR_ID}\n`);
+
+    expect(
+      duplicateScanFilter.shouldIgnoreDuplicateScan(FIRST_QR_ID, millisecondsAfterFirstScan(1)),
+    ).toBe(false);
+    // Only that payload is forgotten, and the new acceptance starts a fresh window.
+    expect(
+      duplicateScanFilter.shouldIgnoreDuplicateScan(SECOND_QR_ID, millisecondsAfterFirstScan(1)),
+    ).toBe(true);
+    expect(
+      duplicateScanFilter.shouldIgnoreDuplicateScan(FIRST_QR_ID, millisecondsAfterFirstScan(2)),
+    ).toBe(true);
+  });
+
+  it('does nothing when allowPayloadAgain names a payload it never saw', () => {
+    const duplicateScanFilter = createDuplicateScanFilter();
+    expect(() => duplicateScanFilter.allowPayloadAgain(FIRST_QR_ID)).not.toThrow();
+    expect(duplicateScanFilter.shouldIgnoreDuplicateScan(FIRST_QR_ID, FIRST_SCAN_AT)).toBe(false);
+  });
+
   it('treats payloads that differ only in surrounding whitespace as the same scan', () => {
     const duplicateScanFilter = createDuplicateScanFilter();
     duplicateScanFilter.shouldIgnoreDuplicateScan(FIRST_QR_ID, FIRST_SCAN_AT);

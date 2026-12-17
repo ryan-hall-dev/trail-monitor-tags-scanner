@@ -65,15 +65,20 @@ On iOS, a `Text` inside a touchable is merged into the touchable's label.
 **Activate** (`/(onboarding)/activate`)
 
 - Title text `Activate this device`; subtitle `Enter the single-use code from your platform admin.`
-- `id: activation-code-input` (label `Activation code`); `id: activate-button` (label `Activate`)
-- `id: activation-error`. Texts: rejected `That code wasn't recognised. Check it and try again.`;
-  expired (`DEMO-EXPIRED`) `That code has expired. Ask your platform admin for a new one.`;
-  offline `Couldn't reach the server. Check your connection and try again.`
+  A device that is already activated but has not finished onboarding shows `Finish setup` instead.
+- `id: activation-code-input` (label `Activation code`, also shown as a visible label above the
+  field); `id: activate-button` (label `Activate`)
+- `id: activation-error`. Texts (curly apostrophes): rejected
+  `That code wasn’t recognised. Check it and try again.`; expired (`DEMO-EXPIRED`)
+  `That code has expired. Ask your platform admin for a new one.`; offline
+  `Couldn’t reach the server. Check your connection and try again.` Only a JSON 404 (or 401/403/422)
+  counts as a rejected code: a non-JSON 404 (dead tunnel, missing route) reads as "Couldn’t reach
+  the server".
 - Footer `Internet required for setup.`
 - After `inputText`, call `hideKeyboard` before tapping Activate.
 
 **Activated** (`/(onboarding)/activated`): `Device activated`, then
-`Your club's details download in the next step.` (no club subtitle: the club arrives with the first
+`Your club’s details download in the next step.` (no club subtitle: the club arrives with the first
 sync), `id: first-unlock-button` (`Unlock and continue`, or `Try again` after a failure), `id: first-unlock-error`.
 
 **Roster ready** (`/(onboarding)/roster-ready`): title `Downloading roster` / `Roster ready` /
@@ -86,8 +91,10 @@ sync), `id: first-unlock-button` (`Unlock and continue`, or `Try again` after a 
 
 **Scan tab**
 
-- `id: scanner-content`. Header: `Trail Monitor Tags`, club `Demo Valley Riders`, `Online` / `Offline`,
-  sync pill `Sync now. Synced HH:MM`. The header stays visible above a result (it is not inside
+- `id: scanner-content`. Header: `Trail Monitor Tags`, club `Demo Valley Riders`, `Online` / `Offline`
+  (neither while the network state is still unknown), sync pill `Sync now. Synced HH:MM`
+  (`Synced 15 Dec HH:MM` when the last sync was not today). With no usable roster it reads
+  `Sync now. No offline roster`; after a failed sync `Sync now. Sync failed. Synced HH:MM`. The header stays visible above a result (it is not inside
   `scanner-content`), so the club name shows on every result panel too.
 - Decorative icons (status glyphs, connectivity dot, chevrons, button icons) are hidden from
   accessibility, so they are NOT in the hierarchy: their testIDs (e.g. `connectivity-icon-online`,
@@ -107,7 +114,10 @@ sync), `id: first-unlock-button` (`Unlock and continue`, or `Try again` after a 
   with `childOf: { id: 'scan-result-panel' }`: the header above shows the device's club).
 - `id: scan-result-emergency-contact` (`Emergency details`), `id: scan-result-scan-next` (`Scan next`),
   `id: scan-result-sync-now`, `id: scan-result-auto-reset` / `id: scan-result-auto-reset-bar` (Valid only),
-  `id: scan-result-offline-badge` (label starts `Offline.`). Valid countdown text `Resuming in 3s` → `2s` → `1s`.
+  `id: scan-result-offline-badge` (label starts `Offline`: `Offline. Verified offline · synced HH:MM` on an
+  offline Valid/Expired/Revoked; `Offline. Synced HH:MM` on an offline Unable to verify). Offline
+  unknown tag: `Not on the offline roster` with Sync now. Valid countdown text `Resuming in 3s` → `2s`
+  → `1s` (with VoiceOver on, Valid does not auto-reset and shows `Tap Scan next to continue.`).
 
 **Emergency details** (`/emergency/[historyId]`): `id: emergency-title` (`Emergency details`; the
 result panel's button has the same text, so wait for this id), `id: emergency-call` (label `Call <name>`),
@@ -115,19 +125,21 @@ result panel's button has the same text, so wait for this id), `id: emergency-ca
 
 **History tab**
 
-- `id: history-list`; `Today, this device`; `id: history-stats` with `N scan(s) today`, and per
+- `id: history-list`; `Today, this device`; `id: history-stats` with `N scan(s) today, M unique rider(s)`, and per
   status `Valid, 0`, `Expired, 1`, `Revoked, 0`, `Unable to verify, 0`, `Invalid QR, 0`; `Recent scans`.
 - Rows: `id: history-row-<uuid>` with the row label (e.g. `HH:MM, Valid, <name>, <club>, Online`).
   Use `id: 'history-row-.*'` plus `text:` (or tap the label regex) to open a row.
 - Failed re-auth: `id: history-reauth-failed`, a banner over the top of the list (rows do not move)
-  with `Not authenticated. Authenticate to view the emergency contact.` and a `Dismiss` button.
+  with `Couldn’t confirm it’s you. Tap the scan again to view the emergency contact.` and a `Dismiss` button.
 
 **Settings tab** (labels are `<label>, <value>`)
 
 - `Registered club, Demo Valley Riders`, `Scanner ID, 0d3e0000`, `Device status, Active`
-- `Roster, Synced HH:MM`, `Valid until, Tomorrow HH:MM`, `Connection, Online`, `Sync now`
+- `Roster, Synced HH:MM`, `Valid until, Tomorrow HH:MM`, `Connection, Online` (`Offline`, or
+  `Checking…` before the network state is known), `Sync now`
 - Switches `Scan sounds` / `Vibration` / `Keep screen awake` (value `1`/`0`; checked state is in the hierarchy)
-- `Appearance, System` (opens an alert), `Version`, `Deactivate this device` (power icon). The
+- `Appearance` with three radio rows `id: appearance-option-system|light|dark` (labels `System` /
+  `Light` / `Dark`; the chosen one is `selected`), `Version`, `Deactivate this device` (power icon). The
   confirm alert is `Deactivate this device?` with the button `Deactivate`. A failed re-auth shows
   `id: deactivation-error` (`Face ID or passcode didn’t confirm it’s you. This device is still active.`)
   above the button and scrolls it into view.

@@ -313,9 +313,11 @@ function resolveHttpFailureOutcomeOrSuccess<EndpointName extends ApiEndpointName
 ): HttpFailureOutcomeForEndpoint<EndpointName> | 'success' {
   if (isSuccessStatus(exchangeResult.httpStatus)) return 'success';
   const errorBody = parseJsonResponseText(exchangeResult.responseText);
-  return resolveHttpFailureOutcome(
-    endpointName,
-    exchangeResult.httpStatus,
-    parseApiErrorBody(errorBody === RESPONSE_BODY_IS_NOT_JSON ? undefined : errorBody),
-  );
+  // An empty body counts as not JSON: it cannot be the JSON error Laravel sends.
+  const responseBodyIsJson = errorBody !== undefined && errorBody !== RESPONSE_BODY_IS_NOT_JSON;
+  return resolveHttpFailureOutcome(endpointName, {
+    httpStatus: exchangeResult.httpStatus,
+    responseBodyIsJson,
+    errorBody: responseBodyIsJson ? parseApiErrorBody(errorBody) : undefined,
+  });
 }

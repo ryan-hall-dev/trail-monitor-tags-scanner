@@ -1,5 +1,6 @@
 // Pure text helpers for the Settings screen (kept apart from the UI so they are easy to test).
 import { formatLocalHoursMinutes } from '../../components/ConnectivityPill';
+import { isSameLocalDay } from '../../domain/localDate';
 import type { ThemePreference } from '../../storage/settingsStorage';
 
 /** Characters of the scanner UUID shown in Settings; enough to tell devices apart for support. */
@@ -28,14 +29,6 @@ export const THEME_PREFERENCE_LABELS: Readonly<Record<ThemePreference, string>> 
 
 export function shortenScannerUuid(scannerUuid: string | undefined): string {
   return scannerUuid === undefined ? 'Unknown' : scannerUuid.slice(0, SHORT_SCANNER_UUID_LENGTH);
-}
-
-function isSameLocalDay(firstDate: Date, secondDate: Date): boolean {
-  return (
-    firstDate.getFullYear() === secondDate.getFullYear() &&
-    firstDate.getMonth() === secondDate.getMonth() &&
-    firstDate.getDate() === secondDate.getDate()
-  );
 }
 
 /** "Today 23:59", "Tomorrow 00:00", else "18 Dec 06:00" (local time). */

@@ -27,8 +27,8 @@ tags:
       id: 'revoked-screen'
     timeout: 15000
 - assertVisible: 'Access revoked'
-- assertVisible: 'This device’s access was removed by a Platform admin. Local data has been deleted.'
-- assertVisible: 'Ask your club organiser for a new activation code.'
+- assertVisible: 'This device’s access was removed by your platform admin. Local data has been deleted.'
+- assertVisible: 'Ask your platform admin for a new activation code.'
 - assertNotVisible: '.*Demo Valley Riders.*'
 - assertNotVisible: '.*0d3e0000.*'
 - runFlow: _helpers/assert-no-rider-data.yaml
@@ -62,6 +62,6 @@ tags:
     env:
       LINK: 'debug/scenario?reset=1'
 - runFlow: ../_shared/activate-demo-device.yaml
-- assertVisible: '0 scans today'
+- assertVisible: '0 scans today.*'
 - runFlow: _helpers/assert-history-empty.yaml
 - takeScreenshot: onboarding-security-history-empty-after-revoke

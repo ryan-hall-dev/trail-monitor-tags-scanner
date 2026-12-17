@@ -329,6 +329,8 @@ describe('HttpApiClient error mapping (ASSUMED table)', () => {
     ['activate', activate, 401, undefined, ActivationCodeRejectedError],
     ['activate', activate, 403, undefined, ActivationCodeRejectedError],
     ['activate', activate, 404, undefined, ActivationCodeRejectedError],
+    ['activate', activate, 404, '<html>Tunnel not found</html>', ContractError],
+    ['activate', activate, 404, '', ContractError],
     [
       'activate',
       activate,

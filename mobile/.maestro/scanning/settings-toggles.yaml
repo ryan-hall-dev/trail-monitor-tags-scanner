@@ -45,11 +45,21 @@ tags:
 - assertVisible: 'Valid until, Tomorrow \d{2}:\d{2}'
 - assertNotVisible: 'Sync didn’t finish.*'
 
-# Appearance → Dark.
-- tapOn: 'Appearance, System'
-- tapOn: 'Dark'
+# Appearance → Dark (three inline radio rows; the chosen one is selected). The last row can sit
+# below the fold on small phones.
+- scrollUntilVisible:
+    element:
+      id: 'appearance-option-dark'
+    direction: DOWN
+- assertVisible:
+    id: 'appearance-option-system'
+    selected: true
+- tapOn:
+    id: 'appearance-option-dark'
 - extendedWaitUntil:
-    visible: 'Appearance, Dark'
+    visible:
+      id: 'appearance-option-dark'
+      selected: true
     timeout: 5000
 - takeScreenshot: scanning-settings-dark-override
 
@@ -64,8 +74,15 @@ tags:
 - takeScreenshot: scanning-scan-tab-dark-override
 - tapOn: 'Settings'
 - extendedWaitUntil:
-    visible: 'Appearance, Dark'
+    visible: 'Sync now'
     timeout: 10000
+- scrollUntilVisible:
+    element:
+      id: 'appearance-option-dark'
+    direction: DOWN
+- assertVisible:
+    id: 'appearance-option-dark'
+    selected: true
 - assertVisible:
     text: 'Scan sounds'
     checked: false
@@ -77,10 +94,12 @@ tags:
     checked: true
 
 # Back to System and the defaults.
-- tapOn: 'Appearance, Dark'
-- tapOn: 'System'
+- tapOn:
+    id: 'appearance-option-system'
 - extendedWaitUntil:
-    visible: 'Appearance, System'
+    visible:
+      id: 'appearance-option-system'
+      selected: true
     timeout: 5000
 - tapOn: 'Scan sounds'
 - tapOn: 'Vibration'

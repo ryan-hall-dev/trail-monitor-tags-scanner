@@ -20,7 +20,7 @@ export const UNABLE_TO_VERIFY_EXPLANATION_BY_REASON: Readonly<
 > = {
   unknown_tag: {
     title: 'Tag not recognised',
-    detail: "This tag is not on this club's roster.",
+    detail: 'This tag is not on this club’s roster.',
     nextAction: 'scan_next',
   },
   roster_expired: {
@@ -40,9 +40,17 @@ export const UNABLE_TO_VERIFY_EXPLANATION_BY_REASON: Readonly<
   },
   unrecognised_status: {
     title: 'Unrecognised tag status',
-    detail: "Check this rider's tag with the club.",
+    detail: 'Check this rider’s tag with the club.',
     nextAction: 'scan_next',
   },
+};
+
+// unknown_tag from the offline roster only means "not on the copy saved here": the rider may have
+// been added since the last sync, so the copy is softer than the online "Tag not recognised".
+export const OFFLINE_UNKNOWN_TAG_EXPLANATION: NoPersonalDataExplanation = {
+  title: 'Not on the offline roster',
+  detail: 'This tag may have been added since the last sync. Reconnect and sync to check again.',
+  nextAction: 'sync_now',
 };
 
 export const INVALID_QR_EXPLANATION: NoPersonalDataExplanation = {
@@ -54,7 +62,7 @@ export const INVALID_QR_EXPLANATION: NoPersonalDataExplanation = {
 // verifyScan always sets a reason; if one is ever missing the panel still fails safe (no data).
 const UNABLE_TO_VERIFY_WITHOUT_REASON_EXPLANATION: NoPersonalDataExplanation = {
   title: 'Couldn\u2019t verify this tag',
-  detail: "Scan again, or check this rider's tag with the club.",
+  detail: 'Scan again, or check this rider’s tag with the club.',
   nextAction: 'scan_next',
 };
 
@@ -65,6 +73,9 @@ export function getNoPersonalDataExplanation(scanResult: ScanResult): NoPersonal
     throw new Error(`No reason explanation for status ${scanResult.status}.`);
   }
   if (scanResult.reason === undefined) return UNABLE_TO_VERIFY_WITHOUT_REASON_EXPLANATION;
+  if (scanResult.reason === 'unknown_tag' && scanResult.source === 'offline') {
+    return OFFLINE_UNKNOWN_TAG_EXPLANATION;
+  }
   return UNABLE_TO_VERIFY_EXPLANATION_BY_REASON[scanResult.reason];
 }
 
@@ -113,6 +124,16 @@ export function describeOfflineVerification(rosterSyncedAt: string | undefined):
     : `Verified offline · synced ${formatLocalHoursMinutes(rosterSyncedAt)}`;
 }
 
+/**
+ * The Offline marker detail on an Unable to verify result: nothing was verified, so it only says when
+ * the offline roster was last synced ("Synced 09:40"), or nothing when that time is unknown.
+ */
+export function describeOfflineRosterSync(rosterSyncedAt: string | undefined): string | undefined {
+  return rosterSyncedAt === undefined
+    ? undefined
+    : `Synced ${formatLocalHoursMinutes(rosterSyncedAt)}`;
+}
+
 export function describePreviouslyScanned(previouslyScannedAt: string): string {
   return `Previously scanned today ${formatLocalHoursMinutes(previouslyScannedAt)}`;
 }
@@ -121,7 +142,14 @@ export function describeAutoResetCountdown(secondsRemaining: number): string {
   return `Resuming in ${secondsRemaining}s`;
 }
 
-/** VoiceOver announcement: "<Status>. <Rider name>. <detail>." Rider name only where allowed. */
+/** Shown instead of the countdown while a screen reader runs: Valid then waits for Scan next. */
+export const SCREEN_READER_SCAN_NEXT_PROMPT = 'Tap Scan next to continue.';
+
+/**
+ * VoiceOver announcement: "<Status>. <Rider name>. <detail>." Rider name only where allowed. Only
+ * screen reader users hear it, and with a screen reader on Valid does not auto-reset, so Valid ends
+ * with the Scan next prompt rather than a countdown.
+ */
 export function buildResultAnnouncement(scanResult: ScanResult): string {
   const announcementParts: string[] = [STATUS_LABELS[scanResult.status]];
   if (scanStatusAllowsPersonalData(scanResult.status)) {
@@ -132,8 +160,8 @@ export function buildResultAnnouncement(scanResult: ScanResult): string {
   } else {
     announcementParts.push(getNoPersonalDataExplanation(scanResult).title);
   }
-  if (scanResult.status === 'valid') {
-    announcementParts.push(`Resuming in ${VALID_AUTO_RESET_SECONDS} seconds`);
-  }
-  return `${announcementParts.join('. ')}.`;
+  const announcement = `${announcementParts.join('. ')}.`;
+  return scanResult.status === 'valid'
+    ? `${announcement} ${SCREEN_READER_SCAN_NEXT_PROMPT}`
+    : announcement;
 }

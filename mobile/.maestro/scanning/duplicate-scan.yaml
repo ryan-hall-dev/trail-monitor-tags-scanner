@@ -19,7 +19,7 @@ tags:
 - assertVisible: 'Barnaby Fernsworth'
 - assertNotVisible: 'Previously scanned today.*'
 - runFlow: subflows/dismiss-result.yaml
-- assertVisible: '1 scan today'
+- assertVisible: '1 scan today.*'
 # Same payload again, a few seconds after the first: ignored (no panel, count stays 1).
 - runFlow:
     file: ../_shared/deep-link.yaml
@@ -27,7 +27,7 @@ tags:
       LINK: 'debug/scan?payload=expired'
 - assertNotVisible:
     id: 'scan-result-panel'
-- assertVisible: '1 scan today'
+- assertVisible: '1 scan today.*'
 # Keep re-scanning until the window has passed and a scan is accepted again. The window is fixed
 # from the first accepted scan (ignored repeats don't extend it), so this ends after ~10 s.
 - repeat:
@@ -49,4 +49,4 @@ tags:
 - assertVisible: 'Previously scanned today \d{2}:\d{2}'
 - takeScreenshot: scanning-result-expired-previously-scanned-light
 - runFlow: subflows/dismiss-result.yaml
-- assertVisible: '2 scans today'
+- assertVisible: '2 scans today.*'

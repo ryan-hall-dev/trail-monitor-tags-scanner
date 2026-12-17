@@ -5,6 +5,10 @@
 // The filter is keyed on the TRIMMED RAW PAYLOAD, not the parsed QR ID, and the scan screen calls
 // it before verifyScan() (verifyScan does not use it). So an invalid or non-tag QR code held in the
 // frame is filtered too, instead of re-running verification and feedback many times a second.
+//
+// Because a payload is recorded before it is verified, the scan screen calls allowPayloadAgain()
+// when that scan did not end in a usable result (verification failed, Unable to verify, or the user
+// dismissed a non-Valid result), so the user can retry the same tag at once.
 export const DUPLICATE_SCAN_WINDOW_MILLISECONDS = 10_000;
 
 export interface DuplicateScanFilter {
@@ -13,6 +17,8 @@ export interface DuplicateScanFilter {
    * `now`; otherwise records it and returns false. Pass the raw scanned string.
    */
   shouldIgnoreDuplicateScan(scannedPayload: string, now?: Date): boolean;
+  /** Forgets this payload (compared after trimming whitespace), so its next scan is accepted. */
+  allowPayloadAgain(scannedPayload: string): void;
 }
 
 export function createDuplicateScanFilter(): DuplicateScanFilter {
@@ -37,6 +43,9 @@ export function createDuplicateScanFilter(): DuplicateScanFilter {
       if (lastAcceptedAtMillisecondsByScannedPayloadKey.has(scannedPayloadKey)) return true;
       lastAcceptedAtMillisecondsByScannedPayloadKey.set(scannedPayloadKey, nowMilliseconds);
       return false;
+    },
+    allowPayloadAgain(scannedPayload) {
+      lastAcceptedAtMillisecondsByScannedPayloadKey.delete(scannedPayload.trim());
     },
   };
 }

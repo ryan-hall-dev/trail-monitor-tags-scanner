@@ -1,12 +1,5 @@
 import { formatLocalHoursMinutes } from '../../components/ConnectivityPill';
-
-function isSameLocalDay(firstDate: Date, secondDate: Date): boolean {
-  return (
-    firstDate.getFullYear() === secondDate.getFullYear() &&
-    firstDate.getMonth() === secondDate.getMonth() &&
-    firstDate.getDate() === secondDate.getDate()
-  );
-}
+import { isSameLocalDay } from '../../domain/localDate';
 
 const DAY_AND_MONTH_FORMAT = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' });
 

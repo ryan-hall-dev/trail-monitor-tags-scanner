@@ -23,6 +23,7 @@ function buildEmptyTodayStats(): TodayScanStats {
       ScanStatus,
       number
     >,
+    uniqueRiderCount: 0,
   };
 }
 

@@ -13,8 +13,8 @@ export function RevokedScreen() {
       tone="danger"
       title="Access revoked"
       bodyParagraphs={[
-        'This device’s access was removed by a Platform admin. Local data has been deleted.',
-        'Ask your club organiser for a new activation code.',
+        'This device’s access was removed by your platform admin. Local data has been deleted.',
+        'Ask your platform admin for a new activation code.',
       ]}
       actions={
         <Button

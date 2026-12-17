@@ -38,6 +38,9 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       supportsTablet: false,
       infoPlist: {
         CFBundleDisplayName: appVariantIdentity.displayName,
+        // Lets <StatusBar style> (expo-status-bar) control the text colour: with the default (true) iOS
+        // ignores it and the status bar text is black on the Forest header.
+        UIViewControllerBasedStatusBarAppearance: false,
         ...buildIosInfoPlist(appVariant, process.env.EXPO_PUBLIC_API_BASE_URL),
       },
     },

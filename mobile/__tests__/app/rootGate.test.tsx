@@ -104,7 +104,7 @@ describe('root gate', () => {
     [
       'onboarding in progress',
       { activationState: 'activated', isPasscodeSet: true, isOnboardingInProgress: true },
-      'Activate this device',
+      'Finish setup',
     ],
     [
       'lock',
@@ -149,7 +149,7 @@ describe('root gate transitions', () => {
 
   it('moves from onboarding to the tabs once onboarding completes and the app is unlocked', async () => {
     await renderAppWithSession({ ...ACTIVATED_AND_UNLOCKED, isOnboardingInProgress: true });
-    expect(screen.getByRole('header', { name: 'Activate this device' })).toBeOnTheScreen();
+    expect(screen.getByRole('header', { name: 'Finish setup' })).toBeOnTheScreen();
 
     await act(async () => getSessionState().completeOnboarding());
     expect(screen.getByRole('header', { name: 'Scan' })).toBeOnTheScreen();

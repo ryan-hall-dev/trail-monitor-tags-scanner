@@ -54,14 +54,14 @@ Dynamic Type enabled everywhere (`allowFontScaling`, no fixed heights on text co
 
 | Token | Size/line | Weight | Use |
 |---|---|---|---|
-| title | 32/38 | 700 | Screen titles |
+| title | 32/38 | 700 | Screen titles, rider name on the Emergency screen |
 | resultTitle | 40/46 | 700 | Result status label |
-| section | 20/26 | 700 | Section headings, rider name |
+| section | 20/26 | 700 | Section headings, rider name (result panel), emergency contact name and phone |
 | body | 16/24 | 400 | Body |
 | bodyStrong | 16/24 | 600 | Row labels, buttons |
 | support | 14/20 | 400 | Secondary text, timestamps |
 | overline | 12/16, caps | 700 | Contact role labels |
-| stat | 32/38 | 700 | Counts |
+| stat | 32/38 | 700 | Counts (History total scans and unique riders) |
 
 ## 6. Spacing, radius, elevation
 - Spacing grid 8pt: `xs 4, sm 8, md 16, lg 24, xl 32`. Screen horizontal padding 16.
@@ -74,7 +74,7 @@ Dynamic Type enabled everywhere (`allowFontScaling`, no fixed heights on text co
 - **Card**: surface, 1pt border, radius 16, padding 16. Groups rows with hairline dividers.
 - **ScreenHeader**: Forest band, logo, club name (optional), safe-area aware. Screen title sits below on `background`.
 - **StatusBadge**: icon disc (tint) + fg icon + label; sizes `large` (result panel, 96pt disc) and `small` (history row, 24pt). Takes `ScanStatus`; label always rendered with the icon. `accessibilityLabel` = status label.
-- **ConnectivityPill**: dot + "Online"/"Offline" and "Synced HH:mm" with a sync button (manual sync). Offline uses the warning icon, not only a colour change. Pill is outlined on the header (mockup scanner).
+- **ConnectivityPill**: dot + "Online"/"Offline" and "Synced HH:mm" (another day: "Synced 15 Dec HH:mm") with a sync button (manual sync). Offline uses the warning icon, not only a colour change. No Online/Offline indicator is shown while the network state is still unknown (app start), so it never claims "Online" before the OS reports it. Pill is outlined on the header (mockup scanner). Warning states (alert icon `alert-circle-outline` beside the text, in priority order): **"No offline roster"** when there is no usable (missing or expired) roster, whatever the last sync did; then **"Sync failed · HH:mm"** (day prefix when the last good sync was not today, e.g. "Sync failed · 15 Dec HH:mm"; "Sync failed" with no earlier sync) after a failed sync, kept until the next successful one. VoiceOver hears the full text (e.g. "No offline roster. Last sync failed").
 - **InfoRow**: leading icon, label, trailing value/chevron/switch. 44pt min row height; whole row is the touch target. Above font scale 1.3 the value stacks under the label (full width, so words never break).
 - **PrivacyCover**: full-screen opaque `background` + logo, shown on app inactive/background and while locked; hides all rider data and the camera.
 
@@ -99,34 +99,35 @@ Tabs: **Scan**, **History**, **Settings** (Q16; mockup label "Scanner" becomes *
 - Invalid QR actions: only **Scan next**. Unable to verify: **Sync now** (when it can help) and **Scan next**.
 
 ### Scan screen (Q17 revised, exactly 7 elements)
-Club name, online/offline, last sync, scan frame, torch, manual sync, today's count. Camera fills the area under the header; frame corners use `scannerFrame`; torch is a 44pt+ round button bottom-right of the camera; today's count is a stat card under the camera. Camera permission denied: explanation plus **Open Settings** button. No camera (Simulator): clean placeholder.
+Club name, online/offline, last sync, scan frame, torch, manual sync, today's count. Camera fills the area under the header; frame corners use `scannerFrame`; the "Checking tag…" / failure status box sits on a solid `headerBackground` box with `onHeader` text (not a camera scrim), so it stays readable in sunlight; torch is a 44pt+ round button bottom-right of the camera; today's count is a stat card under the camera. Camera permission denied: explanation plus **Open Settings** button. No camera (Simulator): clean placeholder.
 
 ### Result panel (full-screen over the Scan tab)
 Layout top to bottom: header, large StatusBadge, status label in `resultTitle` (fg colour), rider name + club (valid/expired/revoked only), one detail line (membership/expiry/reason), offline badge, **Emergency details** secondary button, **Scan next** primary button.
-- **Valid**: auto-resets after 3 s with a visible countdown bar and "Resuming in 3s"; opening ICE pauses it. Previously scanned today shows a notice line.
+- **Valid**: auto-resets after 3 s with a visible countdown bar and "Resuming in 3s"; opening ICE pauses it. With a screen reader on (VoiceOver/TalkBack), Valid never auto-resets: the countdown is replaced by "Tap Scan next to continue." and the panel waits for **Scan next**. Previously scanned today shows a notice line.
 - **Expired / Revoked / Unable to verify / Invalid QR**: stay until dismissed with **Scan next**.
 - **ICE button**: shown on valid/expired/revoked only when an emergency contact exists; otherwise hidden. Never shown on unable_to_verify or invalid_qr.
 - **Never show personal data** (name, club details, phone) on unable_to_verify or invalid_qr; show only the reason (e.g. "Offline roster expired", "This code is not a Trail Monitor Tags tag").
-- **Offline results** show an "Offline, synced HH:mm" badge (`cloud-offline-outline` icon + text) under the detail line.
+- **Offline results** show an Offline badge (`cloud-offline-outline` icon + text) under the detail line: "Verified offline · synced HH:mm" on Valid/Expired/Revoked. An offline **Unable to verify** also shows the Offline badge, but with the roster sync time only ("Synced HH:mm"; just "Offline" when unknown), since nothing was verified. An offline unknown tag reads **"Not on the offline roster"** ("This tag may have been added since the last sync. Reconnect and sync to check again.") with **Sync now**, softer than the online "Tag not recognised".
 - The brand header (club name, connectivity pill) stays above the panel; the panel fills the area below it, never the status bar.
 
 ### Emergency screen
-Rider name + club, primary contact card (overline "PRIMARY CONTACT", name, phone, full-width **Call <first name>** primary button launching `tel:`), **Back to result**. Re-opening from History requires re-authentication first.
+Title "Emergency details", rider name (`title` size) + club, primary contact card (overline "PRIMARY CONTACT", name and phone in `section` size, full-width **Call <first name>** primary button launching `tel:`), and a secondary button labelled **Back** (it returns to the result panel or to History). If the phone can't place the call, an inline notice "This device can’t place the call. Dial <number> manually." appears and is announced to VoiceOver. A missing or cleared scan shows "This scan is no longer available." Re-opening from History requires re-authentication first.
 
 ### History
-Header "History / Today, this device". Stats card: total scans, unique riders, per-status counts using small StatusBadge. "Recent scans" list: StatusBadge, name (or "Unknown tag"), status label, time, chevron to ICE (after re-auth) where permitted. A failed re-auth shows a dismissible alert banner over the top of the list (rows do not move). Cleared at local midnight. Empty state: "No scans yet today".
+Header "History / Today, this device". Stats card: total scans and **unique riders** side by side in `stat` size (one VoiceOver label, e.g. "6 scans today, 4 unique riders"), then per-status counts using small StatusBadge. Unique riders = distinct tags today among Valid/Expired/Revoked scans only (Unable to verify and Invalid QR never count; discovery Q23). "Recent scans" list: StatusBadge, name (or "Unknown tag"), status label, time, chevron to ICE (after re-auth) where permitted; rows without a chevron keep its width empty so the time column aligns. A failed re-auth shows a dismissible alert banner over the top of the list (rows do not move) reading "Couldn’t confirm it’s you. Tap the scan again to view the emergency contact.", announced to VoiceOver. Cleared at local midnight. Empty state: "No scans yet today".
 
 ### Settings
-Grouped cards of InfoRows: Club and Device information; Roster (synced time, **Sync now**); Scan sounds, Vibration, Keep screen awake (switches); Appearance (System/Light/Dark); About. Bottom: **Deactivate this device** (destructive, `power-outline` icon, confirm dialog, local wipe only); a failed re-auth shows its inline message directly above the button, scrolled into view.
+Grouped cards of InfoRows: Club and Device information; Roster (synced time, **Sync now**), Connection (Online / Offline, or a neutral "Checking…" before the network state is known); Scan sounds, Vibration, Keep screen awake (switches); Appearance as three inline selectable rows **System / Light / Dark** in the Preferences card (radio role, the chosen row is selected and shows an accent checkmark; no alert, because Android alerts hold at most three buttons); About. Bottom: **Deactivate this device** (destructive, `power-outline` icon, confirm dialog, local wipe only); a failed re-auth shows its inline message directly above the button, scrolled into view.
 
 ### Activation, Lock, Revoked
-Forest header band (logo only, never a club name), centred icon disc (accent tint), title, supporting copy, one primary button. Activation code field is uppercase with a muted `textSecondary` placeholder, never wiped on error; errors show inline text with an icon. "Device activated" shows "Your club's details download in the next step." instead of a club subtitle (the club arrives with the first sync). Lock: padlock icon (Ionicons has no Face ID glyph) + **Unlock**, and no club name (no personal data before unlock, Q7). Revoked: danger `shield-outline` icon (no slashed shield in the icon set), "Access revoked", **Enter new activation code**.
+Forest header band (logo only, never a club name), centred icon disc (accent tint), title, supporting copy, one primary button. Activation code field is uppercase with a muted `textSecondary` placeholder, never wiped on error; errors show inline text with an icon. "Device activated" shows "Your club’s details download in the next step." instead of a club subtitle (the club arrives with the first sync). Lock: padlock icon (Ionicons has no Face ID glyph) + **Unlock**, and no club name (no personal data before unlock, Q7). Revoked: danger `shield-outline` icon (no slashed shield in the icon set), "Access revoked", **Enter new activation code**.
 
 ## 9. Accessibility
 - WCAG AA: text 4.5:1, large text (>=24pt, or >=18.66pt bold) and icons/UI 3:1. Ratios below computed with the WCAG relative-luminance formula.
 - Touch targets >= 44pt (buttons 48pt). Dynamic Type up to accessibility sizes; layouts reflow (stack, no truncation of status or name).
-- VoiceOver: every control has `accessibilityLabel` and role; the result panel announces "<Status>. <Rider name>. <detail>" via an accessibility announcement on appear; the countdown is announced once, not every second; decorative icons hidden when a label sits beside them; switches expose state.
-- Respect Reduce Motion (no countdown animation, plain fade) and Increase Contrast.
+- VoiceOver: every control has `accessibilityLabel` and role; the result panel announces "<Status>. <Rider name>. <detail>" via one explicit accessibility announcement on appear (no live region, so it is never read twice; Valid ends with "Tap Scan next to continue."); the countdown is announced once, not every second; decorative icons hidden when a label sits beside them; switches expose state. Inline error/notice messages and alert banners (Settings, lock/revoked screens, History re-auth, Emergency call notice) are announced when they appear or change.
+- With a screen reader on, Valid does not auto-reset (see "Result panel").
+- Reduce Motion: no countdown animation. **Increase Contrast is not handled in V1** (the default palette already passes AA, section 9 table).
 
 | Pair | Light | Dark |
 |---|---|---|
@@ -151,10 +152,13 @@ Dark status fg on Pine surface: 7.23, 6.37, 5.31, 7.35, 8.76 (valid..invalid). A
 
 ## 10. Motion and feedback
 - Result feedback: haptic per Settings toggle, on by default and unaffected by the silent switch (success for Valid, warning for Expired/Unable/Invalid, error for Revoked); sound per Settings toggle and respects the silent switch (Q18); visual result panel always.
-- Valid countdown: 3 s linear progress bar, paused while ICE is open. Result transition: 150 ms fade (instant with Reduce Motion).
+- Valid countdown: 3 s progress bar, paused while ICE is open (and off with a screen reader on). Result transition: **none in V1**: the result appears instantly, with no fade or other animation.
 - Tap feedback: opacity .7 on press. No other decorative motion.
 
-## 11. Do / Don't
+## 11. Copy
+- Say **"platform admin"** (lower case mid-sentence) for whoever manages devices and codes on the Trail Monitor Tags platform. Don't use "club admin", "administrator" or "Platform admin".
+
+## 12. Do / Don't
 - Do use tokens only; never hard-code hex in components.
 - Do pair every status colour with its icon and label, including in History and Settings.
 - Do keep Forest header in both themes; use Mint only for actions/selection in dark mode.

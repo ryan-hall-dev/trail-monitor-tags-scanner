@@ -26,7 +26,7 @@ tags:
 - extendedWaitUntil:
     visible: 'Device activated'
     timeout: 15000
-- assertVisible: "Your club's details download in the next step."
+- assertVisible: 'Your club’s details download in the next step.'
 - assertVisible:
     id: 'first-unlock-button'
 - runFlow: _helpers/assert-no-rider-data.yaml
@@ -50,5 +50,5 @@ tags:
     timeout: 15000
 - assertVisible: 'Demo Valley Riders'
 - assertVisible: 'Online'
-- assertVisible: '0 scans today'
+- assertVisible: '0 scans today.*'
 - takeScreenshot: onboarding-security-scan-tab

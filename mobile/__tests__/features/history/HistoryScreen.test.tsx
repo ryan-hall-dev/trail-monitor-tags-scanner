@@ -1,4 +1,5 @@
 import { act, fireEvent, screen, within } from '@testing-library/react-native';
+import { AccessibilityInfo } from 'react-native';
 
 import HistoryTabScreen from '../../../app/(tabs)/history';
 import { useMidnightResetSubscription } from '../../../src/app-shell/AppShellProvider';
@@ -25,6 +26,7 @@ import {
   insertScanSnapshot,
   listToday,
 } from '../../../src/storage/historyRepository';
+import { pinDateOnly } from '../../../test-support/pinDateOnly';
 import { renderWithTheme } from '../../components/renderWithTheme';
 
 jest.mock('expo-router', () => {
@@ -58,23 +60,6 @@ const useMidnightResetSubscriptionMock = jest.mocked(useMidnightResetSubscriptio
 
 // Local times in Europe/London (pinned in jest.config.js). Only Date is faked.
 const NOW = new Date(2026, 11, 16, 15, 0, 0);
-const NON_DATE_TIMER_APIS = [
-  'hrtime',
-  'nextTick',
-  'performance',
-  'queueMicrotask',
-  'requestAnimationFrame',
-  'cancelAnimationFrame',
-  'requestIdleCallback',
-  'cancelIdleCallback',
-  'setImmediate',
-  'clearImmediate',
-  'setInterval',
-  'clearInterval',
-  'setTimeout',
-  'clearTimeout',
-] as const;
-
 function atLocalTime(hours: number, minutes: number): string {
   return new Date(2026, 11, 16, hours, minutes, 0).toISOString();
 }
@@ -158,7 +143,7 @@ function deferred<Value>() {
 }
 
 beforeEach(async () => {
-  jest.useFakeTimers({ now: NOW, doNotFake: [...NON_DATE_TIMER_APIS] });
+  pinDateOnly(NOW);
   jest.clearAllMocks();
   hydrateAppSettingsFromStorage();
   requestReauthenticationMock.mockResolvedValue(true);
@@ -171,17 +156,29 @@ afterEach(async () => {
 });
 
 describe('HistoryScreen', () => {
-  it('shows the total and per-status counts for today', async () => {
+  it('shows the total, unique riders and per-status counts for today', async () => {
     await insertEntries([...ALL_ENTRIES_OLDEST_FIRST, { ...VALID_WITH_CONTACT, id: 'second' }]);
     await renderHistoryScreen();
 
     const statsCard = screen.getByTestId('history-stats');
-    expect(within(statsCard).getByLabelText('6 scans today')).toBeOnTheScreen();
+    // Valid twice (same tag), Expired and Revoked: 3 riders. Unable/Invalid rows never count.
+    const totals = within(statsCard).getByLabelText('6 scans today, 3 unique riders');
+    expect(totals).toBeOnTheScreen();
+    expect(within(totals).getByText('6')).toBeOnTheScreen();
+    expect(within(totals).getByText('3')).toBeOnTheScreen();
+    expect(within(totals).getByText('unique riders')).toBeOnTheScreen();
     expect(within(statsCard).getByLabelText('Valid, 2')).toBeOnTheScreen();
     expect(within(statsCard).getByLabelText('Expired, 1')).toBeOnTheScreen();
     expect(within(statsCard).getByLabelText('Revoked, 1')).toBeOnTheScreen();
     expect(within(statsCard).getByLabelText('Unable to verify, 1')).toBeOnTheScreen();
     expect(within(statsCard).getByLabelText('Invalid QR, 1')).toBeOnTheScreen();
+  });
+
+  it('uses the singular for one scan of one rider', async () => {
+    await insertEntries([VALID_WITH_CONTACT]);
+    await renderHistoryScreen();
+
+    expect(screen.getByLabelText('1 scan today, 1 unique rider')).toBeOnTheScreen();
   });
 
   it('loads the list and the stats one after the other, for the same day', async () => {
@@ -271,13 +268,26 @@ describe('HistoryScreen', () => {
         includeHiddenElements: true,
       });
       const row = screen.getByTestId(`history-row-${entry.id}`);
+      const chevronSpace = screen.queryByTestId(`history-row-chevron-space-${entry.id}`);
       if (rowIdsWithChevron.includes(entry.id)) {
         expect(chevron).not.toBeNull();
+        expect(chevronSpace).toBeNull();
         expect(row).toHaveProp('accessibilityRole', 'button');
       } else {
         expect(chevron).toBeNull();
         expect(row).toHaveProp('accessibilityRole', 'text');
       }
+    }
+  });
+
+  it('reserves the chevron width on rows without one, so the time column aligns', async () => {
+    await insertEntries(ALL_ENTRIES_OLDEST_FIRST);
+    await renderHistoryScreen();
+
+    for (const entryId of ['history-expired', 'history-unable', 'history-invalid']) {
+      expect(screen.getByTestId(`history-row-chevron-space-${entryId}`)).toHaveStyle({
+        width: 24,
+      });
     }
   });
 
@@ -319,6 +329,28 @@ describe('HistoryScreen', () => {
     expect(requestReauthenticationMock).toHaveBeenCalledTimes(1);
     expect(router.push).not.toHaveBeenCalled();
     expect(screen.getByText(REAUTHENTICATION_FAILED_TEXT)).toBeOnTheScreen();
+    expect(REAUTHENTICATION_FAILED_TEXT).toBe(
+      'Couldn’t confirm it’s you. Tap the scan again to view the emergency contact.',
+    );
+    expect(screen.getByTestId(REAUTHENTICATION_FAILED_BANNER_TEST_ID)).toBeOnTheScreen();
+  });
+
+  it('announces the failure to VoiceOver each time the banner appears', async () => {
+    const announceSpy = jest
+      .spyOn(AccessibilityInfo, 'announceForAccessibility')
+      .mockImplementation(() => undefined);
+    requestReauthenticationMock.mockResolvedValue(false);
+    await insertEntries([REVOKED_WITH_CONTACT]);
+    await renderHistoryScreen();
+    expect(announceSpy).not.toHaveBeenCalled();
+
+    await fireEvent.press(screen.getByTestId('history-row-history-revoked'));
+    expect(announceSpy).toHaveBeenCalledTimes(1);
+    expect(announceSpy).toHaveBeenCalledWith(REAUTHENTICATION_FAILED_TEXT);
+
+    await fireEvent.press(screen.getByTestId('history-row-history-revoked'));
+    expect(announceSpy).toHaveBeenCalledTimes(2);
+    announceSpy.mockRestore();
   });
 
   it('shows the failure as an alert banner over the list, outside it, so rows do not move', async () => {
@@ -373,7 +405,7 @@ describe('HistoryScreen', () => {
     await renderHistoryScreen();
 
     expect(screen.getByText(NO_SCANS_TODAY_TEXT)).toBeOnTheScreen();
-    expect(screen.getByLabelText('0 scans today')).toBeOnTheScreen();
+    expect(screen.getByLabelText('0 scans today, 0 unique riders')).toBeOnTheScreen();
   });
 
   it('reloads after the midnight clear', async () => {
@@ -386,7 +418,7 @@ describe('HistoryScreen', () => {
 
     expect(screen.queryByTestId('history-row-history-valid')).toBeNull();
     expect(screen.getByText(NO_SCANS_TODAY_TEXT)).toBeOnTheScreen();
-    expect(screen.getByLabelText('0 scans today')).toBeOnTheScreen();
+    expect(screen.getByLabelText('0 scans today, 0 unique riders')).toBeOnTheScreen();
   });
 
   it('shows a retryable error on a storage failure and logs only the error kind', async () => {

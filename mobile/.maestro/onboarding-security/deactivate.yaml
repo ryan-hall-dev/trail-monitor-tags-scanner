@@ -18,8 +18,10 @@ tags:
 - runFlow: _helpers/open-deactivate-confirmation.yaml
 - takeScreenshot: onboarding-security-deactivate-confirm
 - tapOn: 'Cancel'
-- extendedWaitUntil:
-    visible: 'Device status, Active'
+# The helper scrolled to the bottom; the status row is at the top of the longer Settings screen.
+- scrollUntilVisible:
+    element: 'Device status, Active'
+    direction: UP
     timeout: 10000
 # 2. Confirmed, but the re-authentication fails: still active, with an explanation.
 - runFlow:
@@ -39,7 +41,7 @@ tags:
 # The data is still there.
 - tapOn: 'History'
 - extendedWaitUntil:
-    visible: '1 scan today'
+    visible: '1 scan today.*'
     timeout: 10000
 - tapOn: 'Settings'
 - scrollUntilVisible:

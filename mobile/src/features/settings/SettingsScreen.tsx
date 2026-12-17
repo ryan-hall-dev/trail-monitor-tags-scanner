@@ -2,12 +2,20 @@
 // Deactivate this device. No pending-upload UI (the backend stores no scans).
 import Constants from 'expo-constants';
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
-import { Alert, ScrollView, StyleSheet, Text, View, type ScrollViewInstance } from 'react-native';
+import {
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+  type ScrollViewInstance,
+} from 'react-native';
 
 import { useRosterSync } from '../../app-shell/AppShellProvider';
 import { Button } from '../../components/Button';
 import { Card, CardDivider } from '../../components/Card';
 import { describeLastSync } from '../../components/ConnectivityPill';
+import { Icon, type IconName } from '../../components/Icon';
 import { InfoRow } from '../../components/InfoRow';
 import { ScreenHeader } from '../../components/ScreenHeader';
 import { logger } from '../../logging/logger';
@@ -21,7 +29,7 @@ import {
 import { useAppSettings } from '../../settings/settingsStore';
 import type { AppSettings, ThemePreference } from '../../storage/settingsStorage';
 import { useTheme } from '../../theme/ThemeProvider';
-import { SPACING, TYPOGRAPHY } from '../../theme/tokens';
+import { PRESSED_OPACITY, SPACING, TOUCH_TARGET, TYPOGRAPHY } from '../../theme/tokens';
 import { InlineMessage } from './InlineMessage';
 import {
   THEME_PREFERENCE_LABELS,
@@ -39,6 +47,9 @@ export const SETTINGS_SCROLL_VIEW_TEST_ID = 'settings-scroll-view';
 export const DEACTIVATION_ERROR_MESSAGE_TEST_ID = 'deactivation-error';
 
 const THEME_PREFERENCE_OPTIONS: readonly ThemePreference[] = ['system', 'light', 'dark'];
+/** Matches InfoRow's leading icon size, so the appearance options line up under its label. */
+const INFO_ROW_LEADING_ICON_SIZE = 22;
+const SELECTED_OPTION_ICON_SIZE = 22;
 
 /** Overline heading plus a Card with hairline dividers between the rows. */
 function SettingsSection({ title, children }: { title: string; children: ReactNode[] }) {
@@ -84,10 +95,21 @@ function RegistrationSection() {
   );
 }
 
+/** 'unknown' until the first network state arrives: neutral, never claims Online. */
+function describeConnection(isOnline: boolean | 'unknown'): {
+  leadingIconName: IconName;
+  value: string;
+} {
+  if (isOnline === 'unknown') return { leadingIconName: 'help-outline', value: 'Checking…' };
+  return isOnline
+    ? { leadingIconName: 'pulse-outline', value: 'Online' }
+    : { leadingIconName: 'warning-outline', value: 'Offline' };
+}
+
 function SyncSection() {
   const rosterSync = useRosterSync();
   const rosterSyncStatus = useSessionStore(selectRosterSyncStatus);
-  const isOnline = useSessionStore(selectIsOnline);
+  const connection = describeConnection(useSessionStore(selectIsOnline));
   // Covers the moment before the controller writes 'syncing' (it reads credentials first).
   const [isManualSyncInFlight, setIsManualSyncInFlight] = useState(false);
   const isSyncing = isManualSyncInFlight || rosterSyncStatus.state === 'syncing';
@@ -114,9 +136,9 @@ function SyncSection() {
         value={describeRosterValidUntil(rosterSyncStatus.rosterValidUntil)}
       />
       <InfoRow
-        leadingIconName={isOnline ? 'pulse-outline' : 'warning-outline'}
+        leadingIconName={connection.leadingIconName}
         label="Connection"
-        value={isOnline ? 'Online' : 'Offline'}
+        value={connection.value}
       />
       <View style={styles.syncAction}>
         <Button
@@ -131,6 +153,40 @@ function SyncSection() {
         )}
       </View>
     </SettingsSection>
+  );
+}
+
+/**
+ * One inline Appearance choice (a radio row). Inline rows instead of an alert: Android alerts hold
+ * at most three buttons, which leaves no room for Cancel.
+ */
+function AppearanceOptionRow({
+  themePreference,
+  isSelected,
+  onSelect,
+}: {
+  themePreference: ThemePreference;
+  isSelected: boolean;
+  onSelect: (themePreference: ThemePreference) => void;
+}) {
+  const { colors } = useTheme();
+  const optionLabel = THEME_PREFERENCE_LABELS[themePreference];
+  return (
+    <Pressable
+      testID={`appearance-option-${themePreference}`}
+      onPress={() => onSelect(themePreference)}
+      accessibilityRole="radio"
+      accessibilityLabel={optionLabel}
+      accessibilityState={{ selected: isSelected }}
+      style={({ pressed }) => [styles.appearanceOption, pressed && styles.pressed]}
+    >
+      <Text style={[styles.appearanceOptionLabel, { color: colors.textPrimary }]}>
+        {optionLabel}
+      </Text>
+      {isSelected && (
+        <Icon name="checkmark" size={SELECTED_OPTION_ICON_SIZE} color={colors.accent} />
+      )}
+    </Pressable>
   );
 }
 
@@ -166,16 +222,6 @@ function PreferencesSection() {
     }
   };
 
-  const chooseAppearance = () => {
-    Alert.alert('Appearance', undefined, [
-      ...THEME_PREFERENCE_OPTIONS.map((option) => ({
-        text: THEME_PREFERENCE_LABELS[option],
-        onPress: () => savePreference('themePreference', option),
-      })),
-      { text: 'Cancel', style: 'cancel' as const },
-    ]);
-  };
-
   return (
     <SettingsSection title="Preferences">
       <InfoRow
@@ -196,13 +242,19 @@ function PreferencesSection() {
         switchValue={keepAwakeEnabled}
         onSwitchValueChange={(nextValue) => savePreference('keepAwakeEnabled', nextValue)}
       />
-      <InfoRow
-        leadingIconName="contrast-outline"
-        label="Appearance"
-        value={THEME_PREFERENCE_LABELS[themePreference]}
-        accessibilityHint="Choose System, Light or Dark"
-        onPress={chooseAppearance}
-      />
+      <View>
+        <InfoRow leadingIconName="contrast-outline" label="Appearance" />
+        {THEME_PREFERENCE_OPTIONS.map((option) => (
+          <AppearanceOptionRow
+            key={option}
+            themePreference={option}
+            isSelected={option === themePreference}
+            onSelect={(chosenThemePreference) =>
+              savePreference('themePreference', chosenThemePreference)
+            }
+          />
+        ))}
+      </View>
       {saveErrorMessage !== undefined && (
         <View style={styles.rowMessage}>
           <InlineMessage message={saveErrorMessage} />
@@ -307,6 +359,21 @@ const styles = StyleSheet.create({
   syncAction: {
     gap: SPACING.sm,
     paddingVertical: SPACING.sm,
+  },
+  appearanceOption: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SPACING.md,
+    minHeight: TOUCH_TARGET.minimum,
+    paddingVertical: SPACING.sm,
+    paddingLeft: INFO_ROW_LEADING_ICON_SIZE + SPACING.md,
+  },
+  appearanceOptionLabel: {
+    ...TYPOGRAPHY.body,
+    flex: 1,
+  },
+  pressed: {
+    opacity: PRESSED_OPACITY,
   },
   rowMessage: {
     paddingVertical: SPACING.sm,

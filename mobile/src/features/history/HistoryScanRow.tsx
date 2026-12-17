@@ -1,7 +1,8 @@
 // One row of today's scans (DESIGN.md "History"): local time, status badge, the rider name and club
 // (Valid/Expired/Revoked only), and the online/offline source. Unable to verify and Invalid QR rows
 // never show personal data (plan Q7); they show the reason instead. Only rows with an emergency
-// contact are pressable and show a chevron (plan Q6).
+// contact are pressable and show a chevron (plan Q6); the others keep an empty space of the same
+// width so the time column lines up.
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { formatLocalHoursMinutes } from '../../components/ConnectivityPill';
@@ -31,6 +32,8 @@ const UNABLE_TO_VERIFY_REASON_TEXT: Record<UnableToVerifyReason, string> = {
 const INVALID_QR_TEXT = 'Not a Trail Monitor Tags tag';
 const UNABLE_TO_VERIFY_FALLBACK_TEXT = 'Could not verify';
 const RIDER_NAME_FALLBACK_TEXT = 'Unknown rider';
+
+const CHEVRON_ICON_SIZE = 24;
 
 const SOURCE_LABELS: Record<VerificationSource, string> = {
   online: 'Online',
@@ -115,13 +118,16 @@ export function HistoryScanRow({
           </Text>
         )}
       </View>
-      {isPressable && (
+      {isPressable ? (
         <Icon
           testID={`history-row-chevron-${entry.id}`}
           name="chevron-forward"
-          size={24}
+          size={CHEVRON_ICON_SIZE}
           color={colors.textSecondary}
         />
+      ) : (
+        // Keeps the time column aligned with rows that show a chevron.
+        <View testID={`history-row-chevron-space-${entry.id}`} style={styles.chevronSpace} />
       )}
     </>
   );
@@ -195,6 +201,9 @@ const styles = StyleSheet.create({
   },
   time: {
     ...TYPOGRAPHY.bodyStrong,
+  },
+  chevronSpace: {
+    width: CHEVRON_ICON_SIZE,
   },
   pressed: {
     opacity: PRESSED_OPACITY,

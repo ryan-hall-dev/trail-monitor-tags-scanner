@@ -51,7 +51,7 @@ tags:
     notVisible:
       id: 'scan-result-panel'
     timeout: 6000
-- assertVisible: '1 scan today'
+- assertVisible: '1 scan today.*'
 
 # 2. A few more scans for the history: Expired (contact), Unable to verify, Invalid QR.
 - runFlow:
@@ -69,7 +69,7 @@ tags:
     env:
       PAYLOAD: 'invalid'
 - runFlow: subflows/dismiss-result.yaml
-- assertVisible: '4 scans today'
+- assertVisible: '4 scans today.*'
 
 # 3. History: stats per status, rows newest first, no personal data on Unable/Invalid rows.
 - tapOn: 'History'
@@ -80,7 +80,8 @@ tags:
 - assertVisible: 'Today, this device'
 - assertVisible:
     id: 'history-stats'
-- assertVisible: '4 scans today'
+# Valid, Expired and Unknown are three different tags, but only Valid/Expired name a rider.
+- assertVisible: '4 scans today, 2 unique riders'
 - assertVisible: 'Valid, 1'
 - assertVisible: 'Expired, 1'
 - assertVisible: 'Revoked, 0'
@@ -116,7 +117,7 @@ tags:
       id: 'history-list'
     timeout: 5000
 - extendedWaitUntil:
-    visible: 'Not authenticated\. Authenticate to view the emergency contact\.'
+    visible: 'Couldn’t confirm it’s you\. Tap the scan again to view the emergency contact\.'
     timeout: 5000
 - assertVisible:
     id: 'history-reauth-failed'

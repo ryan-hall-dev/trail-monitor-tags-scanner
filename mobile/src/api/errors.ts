@@ -161,12 +161,31 @@ function mentionsActivationCodeExpiry(errorBody: ParsedApiErrorBody | undefined)
   );
 }
 
+// ASSUMED: Laravel answers `Accept: application/json` with a JSON body, even for a 404. A non-JSON
+// activate 404 (e.g. a dead tunnel's HTML page or a missing route) says nothing about the code, so
+// it is an unexpected status ("couldn't reach the server"), never "code not recognised".
+const ACTIVATE_STATUSES_THAT_NEED_A_JSON_BODY_TO_REJECT_THE_CODE: ReadonlySet<number> = new Set([
+  404,
+]);
+
+export interface HttpFailureResponse {
+  httpStatus: number;
+  responseBodyIsJson: boolean;
+  errorBody?: ParsedApiErrorBody;
+}
+
 // ASSUMED
 export function resolveHttpFailureOutcome<EndpointName extends ApiEndpointName>(
   endpointName: EndpointName,
-  httpStatus: number,
-  errorBody?: ParsedApiErrorBody,
+  { httpStatus, responseBodyIsJson, errorBody }: HttpFailureResponse,
 ): HttpFailureOutcomeForEndpoint<EndpointName> {
+  if (
+    endpointName === 'activate' &&
+    !responseBodyIsJson &&
+    ACTIVATE_STATUSES_THAT_NEED_A_JSON_BODY_TO_REJECT_THE_CODE.has(httpStatus)
+  ) {
+    return 'unexpected_status';
+  }
   const tableOutcome: HttpFailureOutcomeForEndpoint<EndpointName> | undefined =
     HTTP_FAILURE_OUTCOME_BY_ENDPOINT_AND_STATUS[endpointName][httpStatus];
   if (tableOutcome !== undefined && tableOutcome !== 'activation_code_rejected') {
@@ -228,7 +247,11 @@ export function resolveLookupForbiddenRecheck(
 ): DeviceRevokedError | TagNotFoundError {
   const LOOKUP_FORBIDDEN_STATUS = 403;
   if (recheckResult !== 'request_failed') {
-    const recheckOutcome = resolveHttpFailureOutcome('roster', recheckResult.httpStatus);
+    // The re-check never reads the body; only the status decides.
+    const recheckOutcome = resolveHttpFailureOutcome('roster', {
+      httpStatus: recheckResult.httpStatus,
+      responseBodyIsJson: false,
+    });
     if (recheckOutcome === 'device_revoked') {
       return new DeviceRevokedError('lookup', LOOKUP_FORBIDDEN_STATUS);
     }

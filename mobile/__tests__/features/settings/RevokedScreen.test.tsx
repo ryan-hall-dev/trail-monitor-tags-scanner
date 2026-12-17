@@ -22,8 +22,11 @@ describe('RevokedScreen', () => {
     expect(screen.getByRole('header', { name: 'Access revoked' })).toBeOnTheScreen();
     expect(
       screen.getByText(
-        'This device’s access was removed by a Platform admin. Local data has been deleted.',
+        'This device’s access was removed by your platform admin. Local data has been deleted.',
       ),
+    ).toBeOnTheScreen();
+    expect(
+      screen.getByText('Ask your platform admin for a new activation code.'),
     ).toBeOnTheScreen();
     expect(screen.getByRole('image', { name: 'Trail Monitor Tags' })).toBeOnTheScreen();
   });

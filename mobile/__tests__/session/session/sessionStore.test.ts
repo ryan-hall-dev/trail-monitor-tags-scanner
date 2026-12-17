@@ -22,7 +22,8 @@ describe('sessionStore', () => {
       isAuthenticationPromptInProgress: false,
       sessionGeneration: 0,
       rosterSyncStatus: { state: 'idle' },
-      isOnline: false,
+      // Regression: was false, so the header flashed "Offline" before the first network report.
+      isOnline: 'unknown',
     });
     expect(initialState.scannerUuid).toBeUndefined();
     expect(Object.keys(initialState).join(' ')).not.toMatch(/token/i);

@@ -31,6 +31,7 @@ import {
 } from '../../../src/settings/settingsStore';
 import { getSettings } from '../../../src/storage/settingsStorage';
 import { keyValueStoreModuleMock } from '../../../test-support/keyValueStoreMock';
+import { pinDateOnly } from '../../../test-support/pinDateOnly';
 import { COLOR_SCHEMES, renderWithTheme } from '../../components/renderWithTheme';
 
 jest.mock('expo-constants', () => ({
@@ -52,6 +53,8 @@ const wipeDeviceMock = jest.mocked(wipeDevice);
 const requestReauthenticationMock = jest.mocked(requestReauthentication);
 
 const SCANNER_UUID = '0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0';
+// Only Date is faked; a test that needs fake timers switches to full fake timers itself.
+const PINNED_NOW = new Date('2026-12-16T12:00:00Z');
 const ACTIVATED_SESSION: Partial<SessionState> = {
   activationState: 'activated',
   isPasscodeSet: true,
@@ -59,7 +62,8 @@ const ACTIVATED_SESSION: Partial<SessionState> = {
   clubName: 'Pine Ridge Club',
   scannerUuid: SCANNER_UUID,
   isOnline: true,
-  // Jest pins TZ to Europe/London: GMT in December.
+  // Jest pins TZ to Europe/London: GMT in December. PINNED_NOW keeps the sync today's and the
+  // roster usable.
   rosterSyncStatus: {
     state: 'idle',
     lastSyncedAt: '2026-12-16T09:40:00Z',
@@ -101,7 +105,7 @@ function renderSettingsScreen(colorScheme: 'light' | 'dark' = 'light') {
 
 beforeEach(() => {
   jest.restoreAllMocks();
-  jest.useRealTimers();
+  pinDateOnly(PINNED_NOW);
   syncNowMock.mockReset().mockResolvedValue('synced');
   wipeDeviceMock.mockReset().mockResolvedValue(undefined);
   requestReauthenticationMock.mockReset();
@@ -111,6 +115,10 @@ beforeEach(() => {
   resetSessionStoreForTests();
   hydrateAppSettingsFromStorage();
   sessionStore.setState(ACTIVATED_SESSION);
+});
+
+afterEach(() => {
+  jest.useRealTimers();
 });
 
 describe('SettingsScreen groups', () => {
@@ -151,6 +159,14 @@ describe('SettingsScreen groups', () => {
     expect(screen.getByRole('text', { name: 'Roster, Not synced yet' })).toBeOnTheScreen();
     expect(screen.getByRole('text', { name: 'Valid until, No roster' })).toBeOnTheScreen();
     expect(screen.getByRole('text', { name: 'Connection, Offline' })).toBeOnTheScreen();
+  });
+
+  it('shows a neutral connection state, never Online, before the network state is known', async () => {
+    sessionStore.setState({ isOnline: 'unknown' });
+    await renderSettingsScreen();
+    expect(screen.getByRole('text', { name: 'Connection, Checking…' })).toBeOnTheScreen();
+    expect(screen.queryByText('Online')).toBeNull();
+    expect(screen.queryByText('Offline')).toBeNull();
   });
 
   it('shows the app version with the native build number, and the privacy note', async () => {
@@ -255,44 +271,48 @@ describe('Preferences', () => {
     ['Light', 'light'],
     ['Dark', 'dark'],
     ['System', 'system'],
-  ] as const)('picks the %s appearance', async (optionLabel, themePreference) => {
-    await renderSettingsScreen(themePreference === 'light' ? 'dark' : 'light');
-    const { alertSpy, pressAlertButton } = spyOnAlert();
+  ] as const)(
+    'picks the %s appearance from the inline rows',
+    async (optionLabel, themePreference) => {
+      await renderSettingsScreen(themePreference === 'light' ? 'dark' : 'light');
+      const alertSpy = jest.spyOn(Alert, 'alert');
 
-    await fireEvent.press(screen.getByRole('button', { name: /^Appearance, / }));
-    expect(alertSpy).toHaveBeenCalledTimes(1);
-    expect(alertSpy.mock.lastCall?.[0]).toBe('Appearance');
+      await fireEvent.press(screen.getByRole('radio', { name: optionLabel }));
 
-    await pressAlertButton(optionLabel);
-    expect(getSettings().themePreference).toBe(themePreference);
-    expect(screen.getByRole('button', { name: `Appearance, ${optionLabel}` })).toBeOnTheScreen();
+      expect(alertSpy).not.toHaveBeenCalled();
+      expect(getSettings().themePreference).toBe(themePreference);
+      expect(screen.getByRole('radio', { name: optionLabel })).toBeSelected();
+      for (const otherOption of screen.getAllByRole('radio')) {
+        if (otherOption.props.accessibilityLabel !== optionLabel) {
+          expect(otherOption).not.toBeSelected();
+        }
+      }
+    },
+  );
+
+  it('shows System, Light and Dark as three radio rows with the stored one selected', async () => {
+    await renderSettingsScreen('dark');
+
+    const appearanceOptions = screen.getAllByRole('radio');
+    expect(appearanceOptions.map((option) => option.props.accessibilityLabel)).toEqual([
+      'System',
+      'Light',
+      'Dark',
+    ]);
+    expect(screen.getByRole('radio', { name: 'Dark' })).toBeSelected();
+    expect(screen.getByRole('radio', { name: 'System' })).not.toBeSelected();
+    expect(screen.queryByRole('button', { name: /^Appearance/ })).toBeNull();
   });
 
   it('does not change the appearance when saving it fails', async () => {
     await renderSettingsScreen('light');
-    const { pressAlertButton } = spyOnAlert();
-    await fireEvent.press(screen.getByRole('button', { name: 'Appearance, Light' }));
     makeSettingsWritesFail();
 
-    await pressAlertButton('Dark');
+    await fireEvent.press(screen.getByRole('radio', { name: 'Dark' }));
     expect(useAppSettings.getState().themePreference).toBe('light');
-    expect(screen.getByRole('button', { name: 'Appearance, Light' })).toBeOnTheScreen();
+    expect(screen.getByRole('radio', { name: 'Light' })).toBeSelected();
+    expect(screen.getByRole('radio', { name: 'Dark' })).not.toBeSelected();
     expect(screen.getByRole('alert', { name: PREFERENCE_SAVE_FAILED_MESSAGE })).toBeOnTheScreen();
-  });
-
-  it('offers Cancel in the appearance picker', async () => {
-    await renderSettingsScreen('light');
-    const { alertSpy, pressAlertButton } = spyOnAlert();
-    await fireEvent.press(screen.getByRole('button', { name: 'Appearance, Light' }));
-    const alertButtons = alertSpy.mock.lastCall?.[2] as AlertButton[];
-    expect(alertButtons.map((button) => button.text)).toEqual([
-      'System',
-      'Light',
-      'Dark',
-      'Cancel',
-    ]);
-    await pressAlertButton('Cancel');
-    expect(getSettings().themePreference).toBe('light');
   });
 });
 
@@ -310,7 +330,7 @@ describe('Deactivate this device', () => {
     expect(alertSpy.mock.lastCall?.[0]).toBe(DEACTIVATION_CONFIRM_TITLE);
     expect(alertSpy.mock.lastCall?.[1]).toBe(DEACTIVATION_WARNING);
     expect(DEACTIVATION_WARNING).toBe(
-      'This removes the roster and today’s history from this phone. The device stays registered until a Platform admin revokes it.',
+      'This removes the roster and today’s history from this phone. The device stays registered until a platform admin revokes it.',
     );
     expect(requestReauthenticationMock).not.toHaveBeenCalled();
   });
@@ -391,9 +411,10 @@ describe('accessibility', () => {
       .getAllByRole('switch')
       .map((switchRow) => switchRow.props.accessibilityLabel);
     expect(switchNames).toEqual(['Scan sounds', 'Vibration', 'Keep screen awake']);
-    for (const buttonName of ['Sync now', 'Appearance, Light', 'Deactivate this device']) {
+    for (const buttonName of ['Sync now', 'Deactivate this device']) {
       expect(screen.getByRole('button', { name: buttonName })).toBeOnTheScreen();
     }
+    expect(screen.getByRole('radio', { name: 'Light' })).toBeSelected();
     expect(
       within(screen.getByRole('button', { name: 'Deactivate this device' })).getByText(
         'Deactivate this device',

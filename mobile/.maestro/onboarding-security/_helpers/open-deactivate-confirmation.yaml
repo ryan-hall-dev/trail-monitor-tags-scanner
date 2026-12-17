@@ -9,6 +9,6 @@ appId: com.trailmonitortags.scanner.demo
 - extendedWaitUntil:
     visible: 'Deactivate this device\?'
     timeout: 10000
-- assertVisible: 'This removes the roster and today’s history from this phone. The device stays registered until a Platform admin revokes it.'
+- assertVisible: 'This removes the roster and today’s history from this phone. The device stays registered until a platform admin revokes it.'
 - assertVisible: 'Cancel'
 - assertVisible: 'Deactivate'

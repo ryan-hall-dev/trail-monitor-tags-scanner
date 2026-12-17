@@ -5,7 +5,7 @@ appId: com.trailmonitortags.scanner.demo
 - extendedWaitUntil:
     visible: 'No scans yet today'
     timeout: 10000
-- assertVisible: '0 scans today'
+- assertVisible: '0 scans today, 0 unique riders'
 - assertVisible: 'Valid, 0'
 - assertNotVisible:
     id: 'history-row-.*'

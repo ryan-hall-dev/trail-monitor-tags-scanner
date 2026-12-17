@@ -1,8 +1,16 @@
 // Shared frame of the three onboarding screens (DESIGN.md "Activation, Lock, Revoked"; mockup
 // activation-flow.png): Forest header, centred icon disc, title, supporting copy, then the step's
 // own content and its actions at the bottom. Scrolls, so large Dynamic Type sizes reflow.
-import type { ReactNode } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useEffect, type ReactNode } from 'react';
+import {
+  AccessibilityInfo,
+  KeyboardAvoidingView,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Icon, type IconName } from '../../components/Icon';
@@ -81,9 +89,18 @@ export interface OnboardingInlineMessageProps {
   testID?: string;
 }
 
-/** Inline text with an icon (DESIGN.md: errors show inline text with an icon). Announced. */
+/**
+ * Inline text with an icon (DESIGN.md: errors show inline text with an icon). Errors are announced:
+ * Android via the live region; iOS ignores live regions, so VoiceOver gets an explicit announcement
+ * whenever an error message appears or changes. Info messages are only read in focus order.
+ */
 export function OnboardingInlineMessage({ message, tone, testID }: OnboardingInlineMessageProps) {
   const { colors } = useTheme();
+  useEffect(() => {
+    if (tone === 'error' && Platform.OS === 'ios') {
+      AccessibilityInfo.announceForAccessibility(message);
+    }
+  }, [message, tone]);
   const messageColor = tone === 'error' ? colors.danger : colors.textSecondary;
   return (
     <View

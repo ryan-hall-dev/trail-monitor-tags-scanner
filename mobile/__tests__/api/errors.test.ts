@@ -32,13 +32,39 @@ describe('resolveHttpFailureOutcome (ASSUMED table)', () => {
     ['roster', 429, undefined, 'network_rate_limited'],
     ['lookup', 599, undefined, 'network_server_error'],
     ['lookup', 400, undefined, 'unexpected_status'],
-  ] as const)('%s HTTP %i with body %j -> %s', (endpoint, httpStatus, errorBody, expected) => {
-    expect(resolveHttpFailureOutcome(endpoint, httpStatus, errorBody)).toBe(expected);
+  ] as const)('%s HTTP %i with JSON body %j -> %s', (endpoint, httpStatus, errorBody, expected) => {
+    expect(
+      resolveHttpFailureOutcome(endpoint, { httpStatus, responseBodyIsJson: true, errorBody }),
+    ).toBe(expected);
+  });
+
+  // Regression (live check): a dead tunnel answered the activate call with a non-JSON 404 and the
+  // app said the code "wasn't recognised". Only a JSON 404 (Laravel's own answer) rejects the code.
+  it('treats a non-JSON activate 404 as an unexpected status, not a rejected code', () => {
+    expect(
+      resolveHttpFailureOutcome('activate', { httpStatus: 404, responseBodyIsJson: false }),
+    ).toBe('unexpected_status');
+  });
+
+  it.each([
+    ['activate', 401, 'activation_code_rejected'],
+    ['activate', 403, 'activation_code_rejected'],
+    ['activate', 422, 'activation_code_rejected'],
+    ['activate', 410, 'activation_code_expired'],
+    ['lookup', 404, 'tag_not_found'],
+  ] as const)('keeps %s HTTP %i -> %s without a JSON body', (endpoint, httpStatus, expected) => {
+    expect(resolveHttpFailureOutcome(endpoint, { httpStatus, responseBodyIsJson: false })).toBe(
+      expected,
+    );
   });
 
   it('never resolves an activation status to a device wipe', () => {
     for (let httpStatus = 400; httpStatus < 600; httpStatus += 1) {
-      expect(resolveHttpFailureOutcome('activate', httpStatus)).not.toBe('device_revoked');
+      for (const responseBodyIsJson of [true, false]) {
+        expect(resolveHttpFailureOutcome('activate', { httpStatus, responseBodyIsJson })).not.toBe(
+          'device_revoked',
+        );
+      }
     }
   });
 });

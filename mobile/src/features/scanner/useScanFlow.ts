@@ -2,6 +2,10 @@
 // payload → duplicate filter (one per screen lifetime) → recordAppActivity() → verifyScan → result.
 //
 // - Only one scan at a time: payloads are ignored while a lookup is in flight or a result shows.
+// - The duplicate filter records a payload before it is verified. When that scan gives the user
+//   nothing usable (an unexpected failure, a silent drop, Unable to verify) or the user dismisses a
+//   non-Valid result, the payload is allowed again so the same tag can be retried at once. A Valid
+//   result keeps the 10 s duplicate window.
 // - StaleScanSessionError (a wipe happened mid-scan) and RequestCancelledError: dropped silently.
 // - DeviceRevokedError: wipeDevice('revoked'); the root gate then shows Access Revoked. Scanning
 //   stays stopped meanwhile.
@@ -63,6 +67,8 @@ export function useScanFlow({ onScanStored }: UseScanFlowOptions): ScanFlow {
   // Mirrors scanFlowPhase synchronously: the camera can report several codes before the next render.
   const scanFlowPhaseRef = useRef<ScanFlowPhase>({ kind: 'ready' });
   const inFlightAbortControllerRef = useRef<AbortController | null>(null);
+  // The raw payload of the scan being verified or shown; in memory only, never logged.
+  const currentScanPayloadRef = useRef<string | null>(null);
   const isMountedRef = useRef(true);
   const onScanStoredRef = useRef(onScanStored);
 
@@ -97,6 +103,9 @@ export function useScanFlow({ onScanStored }: UseScanFlowOptions): ScanFlow {
           signal,
         });
         if (!isMountedRef.current) return;
+        if (verifiedScan.scanResult.status === 'unable_to_verify') {
+          duplicateScanFilter.allowPayloadAgain(rawPayload);
+        }
         setScanFlowPhase({ kind: 'showing_result', verifiedScan });
         onScanStoredRef.current();
       } catch (scanError) {
@@ -109,6 +118,7 @@ export function useScanFlow({ onScanStored }: UseScanFlowOptions): ScanFlow {
           return;
         }
         if (!isMountedRef.current) return;
+        duplicateScanFilter.allowPayloadAgain(rawPayload);
         const isSilentlyDropped =
           scanError instanceof StaleScanSessionError || scanError instanceof RequestCancelledError;
         if (!isSilentlyDropped) {
@@ -118,7 +128,7 @@ export function useScanFlow({ onScanStored }: UseScanFlowOptions): ScanFlow {
         setScanFlowPhase({ kind: 'ready' });
       }
     },
-    [setScanFlowPhase],
+    [duplicateScanFilter, setScanFlowPhase],
   );
 
   const handleScannedPayload = useCallback(
@@ -127,6 +137,7 @@ export function useScanFlow({ onScanStored }: UseScanFlowOptions): ScanFlow {
       if (duplicateScanFilter.shouldIgnoreDuplicateScan(rawPayload)) return;
       // Marshals scan without touching the screen: an accepted scan restarts the idle lock.
       recordAppActivity();
+      currentScanPayloadRef.current = rawPayload;
       const abortController = new AbortController();
       inFlightAbortControllerRef.current = abortController;
       setIsVerificationFailureShown(false);
@@ -141,7 +152,11 @@ export function useScanFlow({ onScanStored }: UseScanFlowOptions): ScanFlow {
   );
 
   const resumeScanning = useCallback(() => {
-    if (scanFlowPhaseRef.current.kind !== 'showing_result') return;
+    const currentScanFlowPhase = scanFlowPhaseRef.current;
+    if (currentScanFlowPhase.kind !== 'showing_result') return;
+    // Expired/Revoked results keep the 10 s duplicate window on Scan next: the tag is usually still
+    // in the frame. Only unable_to_verify and failures free the payload (see handleVerification).
+    currentScanPayloadRef.current = null;
     setScanFlowPhase({ kind: 'ready' });
   }, [setScanFlowPhase]);
 

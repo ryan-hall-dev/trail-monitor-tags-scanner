@@ -268,6 +268,25 @@ describe('rosterSync', () => {
         lastErrorKind: undefined,
       });
     });
+
+    it('keeps lastErrorKind while the next run is syncing, so the header failed state holds until a success', async () => {
+      const { controller, downloadRoster } = createController({ retryCount: 0 });
+      downloadRoster.mockRejectedValueOnce(new NetworkError('roster', 'timeout'));
+      await controller.syncNow('manual');
+      const deferredDownload = createDeferred<RosterDownload>();
+      downloadRoster.mockImplementation(downloadThatWaitsFor(deferredDownload));
+
+      const runningSync = controller.syncNow('manual');
+      await flushAsyncWork();
+      expect(getSessionState().rosterSyncStatus).toMatchObject({
+        state: 'syncing',
+        lastErrorKind: 'NetworkError',
+      });
+
+      deferredDownload.resolve(SAMPLE_ROSTER_DOWNLOAD);
+      await runningSync;
+      expect(getSessionState().rosterSyncStatus.lastErrorKind).toBeUndefined();
+    });
   });
 
   describe('single flight', () => {
@@ -581,6 +600,27 @@ describe('rosterSync', () => {
       expect(getSessionState().rosterSyncStatus.rosterValidUntil).toBeUndefined();
     });
 
+    it('purges an expired roster restored from a past sync: no rosterValidUntil for the header (regression)', async () => {
+      const { controller, downloadRoster } = createController({ retryCount: 0 });
+      await seedRoster('2026-12-15T09:00:00.000Z');
+      getSessionState().updateRosterSyncStatus({
+        lastSyncedAt: '2026-12-14T10:00:00.000Z',
+        rosterValidUntil: '2026-12-15T09:00:00.000Z',
+      });
+      downloadRoster.mockRejectedValue(new NetworkError('roster', 'connection_failed'));
+
+      await controller.syncNow('launch');
+
+      // lastSyncedAt stays (Settings shows it as history); the header must key off
+      // rosterValidUntil and lastErrorKind, which say "no roster" and "last sync failed".
+      expect(getSessionState().rosterSyncStatus).toEqual({
+        state: 'error',
+        lastSyncedAt: '2026-12-14T10:00:00.000Z',
+        rosterValidUntil: undefined,
+        lastErrorKind: 'NetworkError',
+      });
+    });
+
     it('purges an expired roster at the start of a run, before the download returns', async () => {
       const { controller, downloadRoster } = createController();
       await seedRoster('2026-12-15T09:59:59.000Z');
@@ -637,7 +677,7 @@ describe('rosterSync', () => {
 
     it('keeps isOnline in the store from the initial state and later changes', async () => {
       const { controller, fakeNetwork } = createController();
-      expect(getSessionState().isOnline).toBe(false);
+      expect(getSessionState().isOnline).toBe('unknown');
 
       controller.start();
       await controller.syncNow('manual');
@@ -652,6 +692,22 @@ describe('rosterSync', () => {
       expect(getSessionState().isOnline).toBe(false);
       controller.stop();
       expect(fakeNetwork.removeSubscription).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps isOnline unknown when the initial network state cannot be read (no false Offline)', async () => {
+      const { controller, fakeNetwork } = createController();
+      jest
+        .mocked(fakeNetwork.networkStateSource.getNetworkStateAsync)
+        .mockRejectedValue(new Error('network state unavailable'));
+
+      controller.start();
+      await controller.syncNow('manual');
+      await flushAsyncWork();
+      expect(getSessionState().isOnline).toBe('unknown');
+
+      fakeNetwork.emit(OFFLINE);
+      expect(getSessionState().isOnline).toBe(false);
+      controller.stop();
     });
 
     it('syncs when the network comes back (offline → online), not on online → online', async () => {

@@ -48,7 +48,11 @@ export interface SessionState {
   /** Bumped by every wipe. Async work captures it first and discards its writes if it changed. */
   sessionGeneration: number;
   rosterSyncStatus: RosterSyncStatus;
-  isOnline: boolean;
+  /**
+   * 'unknown' until rosterSync reports the first network state, so the header never flashes
+   * "Offline" at launch. Compare with `=== true` / `=== false`: 'unknown' is truthy.
+   */
+  isOnline: boolean | 'unknown';
 }
 
 export interface SessionActions {
@@ -79,7 +83,7 @@ export function createInitialSessionState(): SessionState {
     isAuthenticationPromptInProgress: false,
     sessionGeneration: 0,
     rosterSyncStatus: { ...INITIAL_ROSTER_SYNC_STATUS },
-    isOnline: false,
+    isOnline: 'unknown',
   };
 }
 

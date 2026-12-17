@@ -1,6 +1,7 @@
 // The activation code screen with the real activateDevice(), a stub ApiClient behind the mocked
 // getSharedApiClient(), and the Jest storage fakes. Activation codes here are synthetic.
 import { act, fireEvent, screen } from '@testing-library/react-native';
+import { AccessibilityInfo, Platform } from 'react-native';
 
 import ActivateScreen from '../../../app/(onboarding)/activate';
 import type { ApiClient, DeviceActivation } from '../../../src/api/ApiClient';
@@ -8,6 +9,7 @@ import { getSharedApiClient } from '../../../src/api/createApiClient';
 import {
   ActivationCodeExpiredError,
   ActivationCodeRejectedError,
+  ContractError,
   NetworkError,
 } from '../../../src/api/errors';
 import {
@@ -152,7 +154,7 @@ describe('Activate screen', () => {
     [
       'rejected',
       new ActivationCodeRejectedError(422),
-      "That code wasn't recognised. Check it and try again.",
+      'That code wasn’t recognised. Check it and try again.',
     ],
     [
       'expired',
@@ -160,9 +162,14 @@ describe('Activate screen', () => {
       'That code has expired. Ask your platform admin for a new one.',
     ],
     [
-      'unreachable',
+      'timed-out',
       new NetworkError('activate', 'timeout'),
-      "Couldn't reach the server. Check your connection and try again.",
+      'Couldn’t reach the server. Check your connection and try again. If this keeps failing, ask for a new code.',
+    ],
+    [
+      'unreachable (non-JSON 404)',
+      new ContractError('activate', 'unexpected_status', { httpStatus: 404 }),
+      'Couldn’t reach the server. Check your connection and try again.',
     ],
   ])('shows the %s message, keeps the code and stays here', async (_kind, apiError, message) => {
     stubApiClient.activateDevice.mockRejectedValue(apiError);
@@ -199,10 +206,45 @@ describe('Activate screen', () => {
     await typeCodeAndSubmit(SYNTHETIC_ACTIVATION_CODE);
 
     expect(
-      screen.getByText("Couldn't reach the server. Check your connection and try again."),
+      screen.getByText('Couldn’t reach the server. Check your connection and try again.'),
     ).toBeOnTheScreen();
     expect(screen.queryByText(/EXPO_PUBLIC_API_BASE_URL|example\.test/)).toBeNull();
     expect(mockRouter.replace).not.toHaveBeenCalled();
+  });
+
+  it('announces the error to VoiceOver on iOS, once per new message', async () => {
+    const originalPlatformOs = Platform.OS;
+    Platform.OS = 'ios';
+    const announceSpy = jest.spyOn(AccessibilityInfo, 'announceForAccessibility');
+    try {
+      stubApiClient.activateDevice.mockRejectedValueOnce(new ActivationCodeRejectedError(422));
+      stubApiClient.activateDevice.mockRejectedValueOnce(new ActivationCodeExpiredError(410));
+      await renderActivateScreen();
+      expect(announceSpy).not.toHaveBeenCalled();
+
+      await typeCodeAndSubmit(SYNTHETIC_ACTIVATION_CODE);
+      expect(announceSpy).toHaveBeenCalledTimes(1);
+      expect(announceSpy).toHaveBeenLastCalledWith(
+        'That code wasn’t recognised. Check it and try again.',
+      );
+
+      await typeCodeAndSubmit('TEST-CODE-2');
+      expect(announceSpy).toHaveBeenCalledTimes(2);
+      expect(announceSpy).toHaveBeenLastCalledWith(
+        'That code has expired. Ask your platform admin for a new one.',
+      );
+    } finally {
+      announceSpy.mockRestore();
+      Platform.OS = originalPlatformOs;
+    }
+  });
+
+  it('shows a visible Activation code label that screen readers skip (the field has it)', async () => {
+    await renderActivateScreen();
+    const visibleLabel = screen.getByText('Activation code', { includeHiddenElements: true });
+    expect(visibleLabel).toBeOnTheScreen();
+    expect(visibleLabel).not.toBeVisible();
+    expect(screen.queryByText('Activation code')).toBeNull();
   });
 
   it('clears the error when the code is edited', async () => {
@@ -240,6 +282,7 @@ describe('Activate screen', () => {
     sessionStore.setState({ activationState: 'activated', isOnboardingInProgress: true });
     await renderActivateScreen();
 
+    expect(screen.getByRole('header', { name: 'Finish setup' })).toBeOnTheScreen();
     expect(screen.queryByLabelText('Activation code')).toBeNull();
     await fireEvent.press(screen.getByRole('button', { name: 'Continue setup' }));
     expect(mockRouter.replace).toHaveBeenCalledWith('/(onboarding)/activated');

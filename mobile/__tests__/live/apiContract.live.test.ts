@@ -10,6 +10,7 @@ import type { ApiCredentials } from '../../src/api/ApiClient';
 import { ApiError, ContractError, NetworkError } from '../../src/api/errors';
 import { HttpApiClient } from '../../src/api/HttpApiClient';
 import { API_PATHS } from '../../src/api/schemas';
+import { normalizeActivationCode } from '../../src/session/deviceSession';
 
 const REQUIRED_ENVIRONMENT_VARIABLE_NAMES = [
   'TMT_LIVE_API_BASE_URL',
@@ -38,7 +39,9 @@ function readLiveEnvironment() {
   }
   return {
     apiBaseUrl: process.env.TMT_LIVE_API_BASE_URL!.trim(),
-    activationCode: process.env.TMT_LIVE_ACTIVATION_CODE!.trim(),
+    // Same normalisation as the app's activation (trim + uppercase), so the check sends what a user's
+    // typed code would send.
+    activationCode: normalizeActivationCode(process.env.TMT_LIVE_ACTIVATION_CODE!),
     testQrText: testQrText.toLowerCase(),
   };
 }

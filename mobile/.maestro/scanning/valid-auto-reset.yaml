@@ -7,7 +7,7 @@ tags:
 ---
 - runFlow: ../_shared/launch-clean.yaml
 - runFlow: ../_shared/activate-demo-device.yaml
-- assertVisible: '0 scans today'
+- assertVisible: '0 scans today.*'
 - runFlow:
     file: subflows/scan-payload.yaml
     env:
@@ -27,4 +27,4 @@ tags:
     timeout: 5000
 - assertVisible:
     id: 'today-scan-count'
-- assertVisible: '1 scan today'
+- assertVisible: '1 scan today.*'

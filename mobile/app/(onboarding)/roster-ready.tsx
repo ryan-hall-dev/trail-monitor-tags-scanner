@@ -98,7 +98,7 @@ export default function RosterReadyScreen() {
       }
     >
       {syncPhase === 'syncing' && (
-        <View style={styles.syncing} accessible accessibilityLabel="Downloading your club's roster">
+        <View style={styles.syncing} accessible accessibilityLabel="Downloading your club’s roster">
           <ActivityIndicator color={colors.accent} />
           <Text style={[styles.body, { color: colors.textSecondary }]}>
             Downloading your club&apos;s roster so scans also work offline.
@@ -129,7 +129,7 @@ export default function RosterReadyScreen() {
           message={
             hasChosenToContinueWithoutRoster
               ? 'No offline roster yet. Scans need a connection until the roster downloads.'
-              : "Couldn't download the roster. Check your connection and try again."
+              : 'Couldn’t download the roster. Check your connection and try again.'
           }
         />
       )}

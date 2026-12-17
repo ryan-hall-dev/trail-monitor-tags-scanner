@@ -67,5 +67,5 @@ tags:
     timeout: 10000
 - assertNotVisible:
     id: 'scan-result-overlay'
-- assertVisible: '0 scans today'
+- assertVisible: '0 scans today.*'
 - runFlow: _helpers/assert-history-empty.yaml

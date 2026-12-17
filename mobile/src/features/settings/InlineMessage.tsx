@@ -1,4 +1,5 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { useEffect } from 'react';
+import { AccessibilityInfo, StyleSheet, Text, View } from 'react-native';
 
 import { Icon } from '../../components/Icon';
 import { useTheme } from '../../theme/ThemeProvider';
@@ -9,9 +10,16 @@ export interface InlineMessageProps {
   testID?: string;
 }
 
-/** Inline error/notice text with an icon (DESIGN.md: errors show inline text with an icon). */
+/**
+ * Inline error/notice text with an icon (DESIGN.md: errors show inline text with an icon).
+ * VoiceOver does not read a new alert on its own, so the message is announced when it appears or
+ * changes.
+ */
 export function InlineMessage({ message, testID }: InlineMessageProps) {
   const { colors } = useTheme();
+  useEffect(() => {
+    AccessibilityInfo.announceForAccessibility(message);
+  }, [message]);
   return (
     <View
       testID={testID}

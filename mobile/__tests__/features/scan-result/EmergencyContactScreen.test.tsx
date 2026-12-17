@@ -1,5 +1,5 @@
 import { act, fireEvent, screen } from '@testing-library/react-native';
-import { Linking } from 'react-native';
+import { AccessibilityInfo, Linking } from 'react-native';
 
 import EmergencyContactRoute from '../../../app/emergency/[historyId]';
 import type { HistoryEntry } from '../../../src/domain/types';
@@ -182,7 +182,7 @@ describe('EmergencyContactScreen', () => {
 
   it('shows "no longer available" with Back when the scan is not found', async () => {
     await renderLoadedScreen(null);
-    expect(screen.getByText('This scan is no longer available')).toBeOnTheScreen();
+    expect(screen.getByText('This scan is no longer available.')).toBeOnTheScreen();
     expect(screen.queryByTestId('emergency-call')).toBeNull();
     expect(screen.getByTestId('emergency-back')).toBeOnTheScreen();
   });
@@ -229,15 +229,26 @@ describe('EmergencyContactScreen', () => {
     expect(openUrlSpy).toHaveBeenCalledWith('tel:02079460958');
   });
 
-  it('shows the number to dial manually when opening the dialer fails', async () => {
+  it('shows the phone number larger than body text', async () => {
+    await renderLoadedScreen();
+    expect(screen.getByText(CONTACT_PHONE)).toHaveStyle({ fontSize: 20, fontWeight: '700' });
+  });
+
+  it('shows the number to dial manually when opening the dialer fails, and announces it', async () => {
     const loggerWarnSpy = jest.spyOn(logger, 'warn').mockImplementation(() => undefined);
+    const announceSpy = jest
+      .spyOn(AccessibilityInfo, 'announceForAccessibility')
+      .mockImplementation(() => undefined);
     openUrlSpy.mockRejectedValue(new Error('dialer unavailable'));
     await renderLoadedScreen();
+    expect(announceSpy).not.toHaveBeenCalled();
     await fireEvent.press(screen.getByTestId('emergency-call'));
+    const callUnavailableMessage = `This device can’t place the call. Dial ${CONTACT_PHONE} manually.`;
     expect(screen.getByTestId('emergency-call-unavailable')).toBeOnTheScreen();
-    expect(
-      screen.getByText(`This device can't place the call. Dial ${CONTACT_PHONE} manually.`),
-    ).toBeOnTheScreen();
+    expect(screen.getByText(callUnavailableMessage)).toBeOnTheScreen();
+    expect(announceSpy).toHaveBeenCalledTimes(1);
+    expect(announceSpy).toHaveBeenCalledWith(callUnavailableMessage);
+    announceSpy.mockRestore();
     expect(loggerWarnSpy).toHaveBeenCalledWith('emergency.call_failed', {
       error: expect.any(Error),
     });

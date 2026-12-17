@@ -5,6 +5,7 @@
 // Every function runs through runDatabaseOperation (see database.ts): it needs
 // openEncryptedDatabase() first and rejects with DatabaseWipedError after a wipe. Never call these
 // functions from inside a running runDatabaseOperation callback; that deadlocks the serial queue.
+import { scanStatusAllowsPersonalData } from '../domain/scanStatusRules';
 import type {
   EmergencyContact,
   HistoryEntry,
@@ -17,6 +18,8 @@ import { runDatabaseOperation } from './database';
 export interface TodayScanStats {
   totalScanCount: number;
   scanCountByStatus: Record<ScanStatus, number>;
+  /** Distinct tags scanned today with a rider result (Valid/Expired/Revoked only, discovery Q23). */
+  uniqueRiderCount: number;
 }
 
 interface ScanHistoryRow {
@@ -42,6 +45,9 @@ const ALL_SCAN_STATUSES: readonly ScanStatus[] = [
   'unable_to_verify',
   'invalid_qr',
 ];
+
+/** Only these statuses identify a rider; Unable to verify and Invalid QR rows never count. */
+const RIDER_SCAN_STATUSES = ALL_SCAN_STATUSES.filter(scanStatusAllowsPersonalData);
 
 /** YYYY-MM-DD of the given instant in the device's local time zone. */
 function formatLocalDay(date: Date): string {
@@ -159,7 +165,17 @@ export function getTodayStats(now: Date = new Date()): Promise<TodayScanStats> {
       scanCountByStatus[row.status] = row.scan_count;
       totalScanCount += row.scan_count;
     }
-    return { totalScanCount, scanCountByStatus };
+    const uniqueRiderRow = await database.getFirstAsync<{ unique_rider_count: number }>(
+      `SELECT COUNT(DISTINCT qr_id) AS unique_rider_count FROM scan_history
+       WHERE local_day = ? AND status IN (${RIDER_SCAN_STATUSES.map(() => '?').join(', ')})`,
+      formatLocalDay(now),
+      ...RIDER_SCAN_STATUSES,
+    );
+    return {
+      totalScanCount,
+      scanCountByStatus,
+      uniqueRiderCount: uniqueRiderRow?.unique_rider_count ?? 0,
+    };
   });
 }
 

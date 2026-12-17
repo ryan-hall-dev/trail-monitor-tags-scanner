@@ -9,6 +9,6 @@ tags:
 # The scan frame is hidden from accessibility (decorative), so assert the count card instead.
 - assertVisible:
     id: 'today-scan-count'
-- assertVisible: '0 scans today'
+- assertVisible: '0 scans today.*'
 - assertVisible: 'Demo Valley Riders'
 - takeScreenshot: smoke-activate-scan-tab

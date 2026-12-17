@@ -5,13 +5,15 @@ import { act, fireEvent, screen, within } from '@testing-library/react-native';
 import { CameraView } from 'expo-camera';
 import { useKeepAwake } from 'expo-keep-awake';
 import type { ReactElement } from 'react';
-import { Linking } from 'react-native';
+import { AccessibilityInfo, Linking } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { DeviceRevokedError, RequestCancelledError } from '../../../src/api/errors';
-import type { ScanResult } from '../../../src/domain/types';
+import type { ScanResult, ScanStatus } from '../../../src/domain/types';
 import {
+  CHECKING_TAG_MESSAGE,
   SCAN_FRAME_TEST_ID,
+  SCAN_STATUS_MESSAGE_TEST_ID,
   SCAN_RESULT_OVERLAY_TEST_ID,
   SCANNER_CONTENT_TEST_ID,
   SCANNER_KEEP_AWAKE_TAG,
@@ -29,13 +31,16 @@ import { resetSessionStoreForTests, sessionStore } from '../../../src/session/se
 import { hydrateAppSettingsFromStorage, useAppSettings } from '../../../src/settings/settingsStore';
 import { getTodayStats } from '../../../src/storage/historyRepository';
 import { CAMERA_VIEW_TEST_ID, cameraMock } from '../../../test-support/cameraMock';
+import { pinDateOnly } from '../../../test-support/pinDateOnly';
 import { ThemeProvider } from '../../../src/theme/ThemeProvider';
+import { SEMANTIC_COLORS } from '../../../src/theme/tokens';
 import { renderWithTheme, TEST_SAFE_AREA_METRICS } from '../../components/renderWithTheme';
 
 const mockSyncNow = jest.fn(() => Promise.resolve('synced'));
 const mockMidnightResetListeners: (() => void)[] = [];
 const mockApiClient = { marker: 'scanner-test-api-client' };
 const mockShouldIgnoreDuplicateScan = jest.fn();
+const mockAllowPayloadAgain = jest.fn();
 
 jest.mock('../../../src/app-shell/AppShellProvider', () => ({
   useRosterSync: () => ({ syncNow: mockSyncNow }),
@@ -51,8 +56,10 @@ jest.mock('../../../src/features/scan-result/ScanResultPanel', () => {
       historyId: string;
       onScanNext: () => void;
       onSyncNow?: () => void;
+      rosterLastSyncedAt?: string;
     }) => (
       <View testID="mock-scan-result-panel">
+        <Text>{`Roster last synced ${props.rosterLastSyncedAt ?? 'never'}`}</Text>
         <Text>{`Result ${props.scanResult.status} ${props.historyId}`}</Text>
         <Pressable accessibilityRole="button" onPress={props.onScanNext}>
           <Text>Scan next</Text>
@@ -105,7 +112,11 @@ const TAG_PAYLOAD = 'ab'.repeat(32);
 const OTHER_TAG_PAYLOAD = 'cd'.repeat(32);
 const TEST_CREDENTIALS = { scannerUuid: 'scanner-test-uuid', authenticationToken: 'test-only' };
 const CLUB_NAME = 'Pine Ridge Club';
+// Local times in Europe/London (pinned in jest.config.js). Only Date is faked, so the header
+// words the sync as today's and the roster as still usable.
+const PINNED_NOW = new Date(2026, 11, 16, 12, 0);
 const LAST_SYNCED_AT = new Date(2026, 11, 16, 9, 40).toISOString();
+const ROSTER_VALID_UNTIL = new Date(2026, 11, 17, 0, 0).toISOString();
 const originalDemoMode = process.env.EXPO_PUBLIC_DEMO_MODE;
 
 function buildTodayStats(totalScanCount: number) {
@@ -118,13 +129,14 @@ function buildTodayStats(totalScanCount: number) {
       unable_to_verify: 0,
       invalid_qr: 0,
     },
+    uniqueRiderCount: totalScanCount,
   };
 }
 
-function buildVerifiedScan(historyId = 'history-row-1') {
+function buildVerifiedScan(historyId = 'history-row-1', status: ScanStatus = 'valid') {
   return {
     historyId,
-    scanResult: { status: 'valid', qrId: TAG_PAYLOAD, scannedAt: new Date().toISOString() },
+    scanResult: { status, qrId: TAG_PAYLOAD, scannedAt: new Date().toISOString() },
   } as Awaited<ReturnType<typeof verifyScan>>;
 }
 
@@ -160,6 +172,7 @@ function getLatestCameraViewProps() {
 }
 
 beforeEach(() => {
+  pinDateOnly(PINNED_NOW);
   jest.clearAllMocks();
   mockMidnightResetListeners.length = 0;
   resetSessionStoreForTests();
@@ -167,7 +180,11 @@ beforeEach(() => {
     activationState: 'activated',
     clubName: CLUB_NAME,
     isOnline: true,
-    rosterSyncStatus: { state: 'idle', lastSyncedAt: LAST_SYNCED_AT },
+    rosterSyncStatus: {
+      state: 'idle',
+      lastSyncedAt: LAST_SYNCED_AT,
+      rosterValidUntil: ROSTER_VALID_UNTIL,
+    },
   });
   hydrateAppSettingsFromStorage();
   useAppSettings.getState().updateSetting('keepAwakeEnabled', false);
@@ -185,11 +202,18 @@ beforeEach(() => {
     mockShouldIgnoreDuplicateScan.mockImplementation((payload: string, now?: Date) =>
       realDuplicateScanFilter.shouldIgnoreDuplicateScan(payload, now),
     );
-    return { shouldIgnoreDuplicateScan: mockShouldIgnoreDuplicateScan };
+    mockAllowPayloadAgain.mockImplementation((payload: string) =>
+      realDuplicateScanFilter.allowPayloadAgain(payload),
+    );
+    return {
+      shouldIgnoreDuplicateScan: mockShouldIgnoreDuplicateScan,
+      allowPayloadAgain: mockAllowPayloadAgain,
+    };
   });
 });
 
 afterEach(() => {
+  jest.useRealTimers();
   if (originalDemoMode === undefined) delete process.env.EXPO_PUBLIC_DEMO_MODE;
   else process.env.EXPO_PUBLIC_DEMO_MODE = originalDemoMode;
 });
@@ -603,6 +627,146 @@ describe('ScannerScreen scan flow', () => {
 
     expect(capturedSignal?.aborted).toBe(true);
     expect(wipeDeviceMock).not.toHaveBeenCalled();
+  });
+});
+
+describe('ScannerScreen retrying the same tag (duplicate filter)', () => {
+  it('accepts the same tag again at once after an unexpected verification failure', async () => {
+    verifyScanMock.mockRejectedValueOnce(new Error('disk I/O error'));
+    await renderScanner();
+    await scanCode(TAG_PAYLOAD);
+    expect(screen.getByText(VERIFICATION_FAILED_MESSAGE)).toBeOnTheScreen();
+
+    await scanCode(TAG_PAYLOAD);
+
+    expect(verifyScanMock).toHaveBeenCalledTimes(2);
+    expect(await screen.findByText('Result valid history-row-1')).toBeOnTheScreen();
+  });
+
+  it('accepts the same tag again after a silently dropped (cancelled) lookup', async () => {
+    verifyScanMock.mockRejectedValueOnce(new RequestCancelledError('lookup'));
+    await renderScanner();
+    await scanCode(TAG_PAYLOAD);
+
+    await scanCode(TAG_PAYLOAD);
+
+    expect(verifyScanMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('accepts the same tag again after Scan next on an Unable to verify result', async () => {
+    verifyScanMock.mockResolvedValueOnce(buildVerifiedScan('history-row-1', 'unable_to_verify'));
+    await renderScanner();
+    await scanCode(TAG_PAYLOAD);
+    await fireEvent.press(await screen.findByRole('button', { name: 'Scan next' }));
+
+    verifyScanMock.mockResolvedValueOnce(buildVerifiedScan('history-row-2'));
+    await scanCode(TAG_PAYLOAD);
+
+    expect(verifyScanMock).toHaveBeenCalledTimes(2);
+    expect(await screen.findByText('Result valid history-row-2')).toBeOnTheScreen();
+  });
+
+  it.each<ScanStatus>(['invalid_qr', 'expired', 'revoked'])(
+    'still ignores the same tag for 10 s after Scan next on a %s result',
+    async (status) => {
+      verifyScanMock.mockResolvedValueOnce(buildVerifiedScan('history-row-1', status));
+      await renderScanner();
+      await scanCode(TAG_PAYLOAD);
+      await fireEvent.press(await screen.findByRole('button', { name: 'Scan next' }));
+      await scanCode(TAG_PAYLOAD);
+
+      expect(verifyScanMock).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it('frees an Unable to verify tag as soon as the result shows (covers Sync now)', async () => {
+    verifyScanMock.mockResolvedValueOnce(buildVerifiedScan('history-row-1', 'unable_to_verify'));
+    await renderScanner();
+    await scanCode(TAG_PAYLOAD);
+    await screen.findByText('Result unable_to_verify history-row-1');
+
+    expect(mockAllowPayloadAgain).toHaveBeenCalledWith(TAG_PAYLOAD);
+    await fireEvent.press(screen.getByRole('button', { name: 'Sync now from result' }));
+    expect(mockSyncNow).toHaveBeenCalledWith('manual');
+  });
+
+  it('still ignores the same tag for 10 s after a Valid result (Scan next or auto-reset)', async () => {
+    await renderScanner();
+    await scanCode(TAG_PAYLOAD);
+    await fireEvent.press(await screen.findByRole('button', { name: 'Scan next' }));
+
+    await scanCode(TAG_PAYLOAD);
+
+    expect(mockAllowPayloadAgain).not.toHaveBeenCalled();
+    expect(verifyScanMock).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId('mock-scan-result-panel')).toBeNull();
+  });
+});
+
+describe('ScannerScreen status messages', () => {
+  let announceForAccessibilitySpy: jest.SpyInstance;
+
+  beforeEach(() => {
+    announceForAccessibilitySpy = jest
+      .spyOn(AccessibilityInfo, 'announceForAccessibility')
+      .mockImplementation(() => undefined);
+  });
+
+  afterEach(() => {
+    announceForAccessibilitySpy.mockRestore();
+  });
+
+  it('announces "Checking tag…" once while a lookup runs, on the solid header colour', async () => {
+    verifyScanMock.mockReturnValue(new Promise(() => undefined));
+    await renderScanner();
+
+    await scanCode(TAG_PAYLOAD);
+
+    expect(announceForAccessibilitySpy).toHaveBeenCalledTimes(1);
+    expect(announceForAccessibilitySpy).toHaveBeenCalledWith(CHECKING_TAG_MESSAGE);
+    const statusMessage = screen.getByTestId(SCAN_STATUS_MESSAGE_TEST_ID);
+    // The solid header colour, never the translucent camera scrim.
+    expect(statusMessage).toHaveStyle({
+      backgroundColor: SEMANTIC_COLORS.light.headerBackground,
+    });
+    expect(statusMessage.props.accessibilityLiveRegion).toBeUndefined();
+  });
+
+  it('announces the failure message when verification fails', async () => {
+    verifyScanMock.mockRejectedValueOnce(new Error('disk I/O error'));
+    await renderScanner();
+
+    await scanCode(TAG_PAYLOAD);
+
+    expect(announceForAccessibilitySpy).toHaveBeenLastCalledWith(VERIFICATION_FAILED_MESSAGE);
+    expect(screen.getByTestId(SCAN_STATUS_MESSAGE_TEST_ID)).toHaveStyle({
+      backgroundColor: SEMANTIC_COLORS.light.headerBackground,
+    });
+  });
+
+  it('uses the solid header colour in dark mode too', async () => {
+    verifyScanMock.mockReturnValue(new Promise(() => undefined));
+    await renderWithTheme(<ScannerScreen isScreenFocused />, 'dark');
+    await act(async () => undefined);
+
+    await scanCode(TAG_PAYLOAD);
+
+    expect(screen.getByTestId(SCAN_STATUS_MESSAGE_TEST_ID)).toHaveStyle({
+      backgroundColor: SEMANTIC_COLORS.dark.headerBackground,
+    });
+  });
+
+  it('announces nothing while idle', async () => {
+    await renderScanner();
+    expect(announceForAccessibilitySpy).not.toHaveBeenCalled();
+  });
+});
+
+describe('ScannerScreen result panel props', () => {
+  it("passes the session's last roster sync to the panel", async () => {
+    await renderScanner();
+    await scanCode(TAG_PAYLOAD);
+    expect(await screen.findByText(`Roster last synced ${LAST_SYNCED_AT}`)).toBeOnTheScreen();
   });
 });
 

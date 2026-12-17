@@ -35,7 +35,9 @@ tags:
 - takeScreenshot: scanning-result-valid-offline-light
 - runFlow: subflows/dismiss-result.yaml
 
-# Other club: excluded from this club's roster → Unable to verify (unknown tag), no personal data.
+# Other club: excluded from this club’s roster → Unable to verify (unknown tag), no personal data.
+# Offline, "unknown" only means "not on the copy saved here", so the copy is softer and offers
+# Sync now; the Offline badge gives the roster sync time only (nothing was verified).
 - runFlow:
     file: subflows/scan-payload.yaml
     env:
@@ -43,12 +45,17 @@ tags:
 - assertVisible:
     id: 'scan-result-status'
     text: 'Unable to verify'
-- assertVisible: 'Tag not recognised'
+- assertVisible: 'Not on the offline roster'
+- assertVisible:
+    id: 'scan-result-sync-now'
+- assertVisible:
+    id: 'scan-result-offline-badge'
+    text: 'Offline\. Synced \d{2}:\d{2}'
 - runFlow: subflows/assert-no-personal-data.yaml
 - takeScreenshot: scanning-result-unable-other-club-offline-light
 - runFlow: subflows/dismiss-result.yaml
 
-# Unknown tag: not in the roster → Unable to verify (unknown tag).
+# Unknown tag: not in the roster → Unable to verify (unknown tag), same offline copy.
 - runFlow:
     file: subflows/scan-payload.yaml
     env:
@@ -56,7 +63,9 @@ tags:
 - assertVisible:
     id: 'scan-result-status'
     text: 'Unable to verify'
-- assertVisible: 'Tag not recognised'
+- assertVisible: 'Not on the offline roster'
+- assertVisible:
+    id: 'scan-result-sync-now'
 - runFlow: subflows/assert-no-personal-data.yaml
 - runFlow: subflows/dismiss-result.yaml
 
@@ -71,7 +80,7 @@ tags:
 - assertVisible: 'Unrecognised tag status'
 - runFlow: subflows/assert-no-personal-data.yaml
 - runFlow: subflows/dismiss-result.yaml
-- assertVisible: '4 scans today'
+- assertVisible: '4 scans today.*'
 
 # Back online: the header pill reads "Online" again.
 - runFlow:

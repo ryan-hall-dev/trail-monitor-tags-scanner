@@ -49,7 +49,7 @@ let stopHoldingAppOffline: (() => void) | null = null;
 
 function holdAppOffline(): void {
   stopHoldingAppOffline ??= sessionStore.subscribe((sessionState) => {
-    if (sessionState.isOnline) sessionState.setOnline(false);
+    if (sessionState.isOnline !== false) sessionState.setOnline(false);
   });
   getSessionState().setOnline(false);
 }

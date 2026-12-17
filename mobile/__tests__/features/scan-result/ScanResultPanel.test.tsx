@@ -122,11 +122,21 @@ function expectNoPersonalDataOnScreen() {
   }
   expect(screen.queryByText(/2027/)).toBeNull();
   expect(screen.queryByText(/previously scanned/i)).toBeNull();
-  expect(screen.queryByTestId('scan-result-offline-badge')).toBeNull();
+  expect(screen.queryByText(/verified offline/i)).toBeNull();
   expect(screen.queryByTestId('scan-result-emergency-contact')).toBeNull();
 }
 
 let announceForAccessibilitySpy: jest.SpyInstance;
+let isScreenReaderEnabledSpy: jest.SpyInstance;
+let addAccessibilityEventListenerSpy: jest.SpyInstance;
+let screenReaderChangedListener: ((isEnabled: boolean) => void) | undefined;
+const removeScreenReaderSubscription = jest.fn();
+
+async function setScreenReaderEnabled(isEnabled: boolean) {
+  await act(async () => {
+    screenReaderChangedListener?.(isEnabled);
+  });
+}
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -135,11 +145,27 @@ beforeEach(() => {
   announceForAccessibilitySpy = jest
     .spyOn(AccessibilityInfo, 'announceForAccessibility')
     .mockImplementation(() => undefined);
+  isScreenReaderEnabledSpy = jest
+    .spyOn(AccessibilityInfo, 'isScreenReaderEnabled')
+    .mockResolvedValue(false);
+  screenReaderChangedListener = undefined;
+  addAccessibilityEventListenerSpy = jest
+    .spyOn(AccessibilityInfo, 'addEventListener')
+    .mockImplementation((eventName, listener) => {
+      if (eventName === 'screenReaderChanged') {
+        screenReaderChangedListener = listener as (isEnabled: boolean) => void;
+      }
+      return { remove: removeScreenReaderSubscription } as unknown as ReturnType<
+        typeof AccessibilityInfo.addEventListener
+      >;
+    });
 });
 
 afterEach(() => {
   jest.useRealTimers();
   announceForAccessibilitySpy.mockRestore();
+  isScreenReaderEnabledSpy.mockRestore();
+  addAccessibilityEventListenerSpy.mockRestore();
 });
 
 describe('ScanResultPanel: rider statuses', () => {
@@ -209,8 +235,9 @@ describe('ScanResultPanel: rider statuses', () => {
 });
 
 describe('ScanResultPanel: no personal data (Q7)', () => {
+  // buildResultWithLeakedPersonalData is an offline result, so unknown_tag uses the offline copy.
   const REASON_CASES: readonly [UnableToVerifyReason, string, boolean][] = [
-    ['unknown_tag', 'Tag not recognised', false],
+    ['unknown_tag', 'Not on the offline roster', true],
     ['roster_expired', 'Offline roster has expired', true],
     ['no_roster', 'No roster on this device', true],
     ['connection_failed', 'Couldn’t verify — no connection', true],
@@ -257,8 +284,79 @@ describe('ScanResultPanel: no personal data (Q7)', () => {
       }),
     });
     expect(announceForAccessibilitySpy).toHaveBeenCalledWith(
-      'Unable to verify. Tag not recognised.',
+      'Unable to verify. Not on the offline roster.',
     );
+  });
+
+  it('keeps the online unknown_tag copy and shows no Offline marker online', async () => {
+    await renderPanel({
+      scanResult: buildScanResult({
+        status: 'unable_to_verify',
+        reason: 'unknown_tag',
+        source: 'online',
+      }),
+      rosterLastSyncedAt: ROSTER_SYNCED_AT,
+    });
+    expect(screen.getByText('Tag not recognised')).toBeOnTheScreen();
+    expect(screen.queryByText('Not on the offline roster')).toBeNull();
+    expect(screen.queryByTestId('scan-result-offline-badge')).toBeNull();
+  });
+
+  it.each<UnableToVerifyReason>(['unknown_tag', 'roster_expired', 'unrecognised_status'])(
+    'offline unable_to_verify (%s) shows the Offline marker with the roster sync time only',
+    async (reason) => {
+      await renderPanel({
+        scanResult: buildResultWithLeakedPersonalData({
+          status: 'unable_to_verify',
+          reason,
+          rosterSyncedAt: undefined,
+        }),
+        rosterLastSyncedAt: ROSTER_SYNCED_AT,
+      });
+      const offlineBadge = screen.getByTestId('scan-result-offline-badge');
+      expect(offlineBadge).toHaveAccessibleName('Offline. Synced 09:40');
+      expect(screen.getByText('Offline')).toBeOnTheScreen();
+      expect(screen.getByText('Synced 09:40')).toBeOnTheScreen();
+      expect(
+        screen.getByTestId('scan-result-offline-badge-icon-cloud-offline-outline', {
+          includeHiddenElements: true,
+        }),
+      ).toBeOnTheScreen();
+      expectNoPersonalDataOnScreen();
+    },
+  );
+
+  it("prefers the result's own roster sync time for the Offline marker", async () => {
+    await renderPanel({
+      scanResult: buildScanResult({
+        status: 'unable_to_verify',
+        reason: 'unknown_tag',
+        source: 'offline',
+        rosterSyncedAt: ROSTER_SYNCED_AT,
+      }),
+      rosterLastSyncedAt: '2026-12-16T07:15:00.000Z',
+    });
+    expect(screen.getByText('Synced 09:40')).toBeOnTheScreen();
+  });
+
+  it('shows just "Offline" when no roster sync time is known (no_roster)', async () => {
+    await renderPanel({
+      scanResult: buildScanResult({
+        status: 'unable_to_verify',
+        reason: 'no_roster',
+        source: 'offline',
+      }),
+    });
+    expect(screen.getByTestId('scan-result-offline-badge')).toHaveAccessibleName('Offline');
+    expect(screen.queryByText(/Synced/)).toBeNull();
+  });
+
+  it('shows no Offline marker on invalid_qr', async () => {
+    await renderPanel({
+      scanResult: buildScanResult({ status: 'invalid_qr', source: undefined }),
+      rosterLastSyncedAt: ROSTER_SYNCED_AT,
+    });
+    expect(screen.queryByTestId('scan-result-offline-badge')).toBeNull();
   });
 
   it('hides Sync now when the host gives no onSyncNow', async () => {
@@ -469,7 +567,60 @@ describe('ScanResultPanel: feedback, activity and announcement', () => {
     });
     expect(announceForAccessibilitySpy).toHaveBeenCalledTimes(1);
     expect(announceForAccessibilitySpy).toHaveBeenCalledWith(
-      'Valid. Alex Morgan. Membership valid until 31 Dec 2027. Verified offline. Resuming in 3 seconds.',
+      'Valid. Alex Morgan. Membership valid until 31 Dec 2027. Verified offline. Tap Scan next to continue.',
     );
+  });
+
+  it('is not a live region, so the countdown is not re-read every second', async () => {
+    await renderPanel();
+    expect(screen.getByTestId('scan-result-panel').props.accessibilityLiveRegion).toBeUndefined();
+    await advanceSeconds(2);
+    expect(announceForAccessibilitySpy).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('ScanResultPanel: screen reader on (VoiceOver/TalkBack)', () => {
+  it('does not auto-reset Valid and asks the user to tap Scan next', async () => {
+    isScreenReaderEnabledSpy.mockResolvedValue(true);
+    const onScanNext = jest.fn();
+    await renderPanel({ onScanNext });
+    await act(async () => undefined);
+
+    expect(screen.getByText('Tap Scan next to continue.')).toBeOnTheScreen();
+    expect(screen.queryByTestId('scan-result-auto-reset')).toBeNull();
+    await advanceSeconds(60);
+    expect(onScanNext).not.toHaveBeenCalled();
+
+    await fireEvent.press(screen.getByTestId('scan-result-scan-next'));
+    expect(onScanNext).toHaveBeenCalledTimes(1);
+  });
+
+  it('stops the countdown when the screen reader turns on, and restarts it from 3 when it turns off', async () => {
+    const onScanNext = jest.fn();
+    await renderPanel({ onScanNext });
+    await advanceSeconds(2);
+
+    await setScreenReaderEnabled(true);
+    expect(screen.getByText('Tap Scan next to continue.')).toBeOnTheScreen();
+    await advanceSeconds(30);
+    expect(onScanNext).not.toHaveBeenCalled();
+
+    await setScreenReaderEnabled(false);
+    expect(screen.getByText('Resuming in 3s')).toBeOnTheScreen();
+    expect(screen.queryByText('Tap Scan next to continue.')).toBeNull();
+    await advanceSeconds(3);
+    expect(onScanNext).toHaveBeenCalledTimes(1);
+  });
+
+  it('subscribes to screenReaderChanged and unsubscribes on unmount', async () => {
+    const { unmount } = await renderPanel();
+    expect(addAccessibilityEventListenerSpy).toHaveBeenCalledWith(
+      'screenReaderChanged',
+      expect.any(Function),
+    );
+    await act(async () => {
+      unmount();
+    });
+    expect(removeScreenReaderSubscription).toHaveBeenCalledTimes(1);
   });
 });

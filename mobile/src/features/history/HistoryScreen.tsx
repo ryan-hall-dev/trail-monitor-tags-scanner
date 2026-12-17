@@ -3,8 +3,16 @@
 // (Q9)"); a failed or cancelled prompt keeps the user here (fail closed) and shows a
 // dismissible alert banner over the top of the list (it does not shift the rows).
 import { router } from 'expo-router';
-import { useCallback, useRef, useState } from 'react';
-import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  AccessibilityInfo,
+  ActivityIndicator,
+  FlatList,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 
 import { Button } from '../../components/Button';
 import { Icon } from '../../components/Icon';
@@ -29,12 +37,16 @@ export const VIEW_EMERGENCY_CONTACT_PROMPT_REASON = 'View emergency contact';
 export const NO_SCANS_TODAY_TEXT = 'No scans yet today';
 export const HISTORY_LOAD_FAILED_TEXT = 'History could not be loaded.';
 export const REAUTHENTICATION_FAILED_TEXT =
-  'Not authenticated. Authenticate to view the emergency contact.';
+  'Couldn’t confirm it’s you. Tap the scan again to view the emergency contact.';
 export const REAUTHENTICATION_FAILED_BANNER_TEST_ID = 'history-reauth-failed';
 
-// Floats over the top of the list area so the rows do not move under the user's finger.
+// Floats over the top of the list area so the rows do not move under the user's finger. VoiceOver
+// does not read a new alert on its own, so the banner announces itself each time it appears.
 function ReauthenticationFailedBanner({ onDismiss }: { onDismiss: () => void }) {
   const { colors } = useTheme();
+  useEffect(() => {
+    AccessibilityInfo.announceForAccessibility(REAUTHENTICATION_FAILED_TEXT);
+  }, []);
   return (
     <View
       testID={REAUTHENTICATION_FAILED_BANNER_TEST_ID}
@@ -99,7 +111,12 @@ export function HistoryScreen() {
   const clubName = useSessionStore(selectClubName);
   const { historyState, retryLoad } = useTodayHistory();
   const [isOpeningEmergencyContact, setIsOpeningEmergencyContact] = useState(false);
-  const [hasReauthenticationFailed, setHasReauthenticationFailed] = useState(false);
+  // Undefined hides the banner. Each failure gets a new number, so the banner remounts (and
+  // announces again) even when a quick retry fails within the same render batch.
+  const [failedReauthenticationNumber, setFailedReauthenticationNumber] = useState<
+    number | undefined
+  >(undefined);
+  const failedReauthenticationCountRef = useRef(0);
   // The ref blocks a second tap synchronously; the state only drives the rows' disabled look.
   const isOpeningEmergencyContactRef = useRef(false);
 
@@ -107,13 +124,14 @@ export function HistoryScreen() {
     if (isOpeningEmergencyContactRef.current) return;
     isOpeningEmergencyContactRef.current = true;
     setIsOpeningEmergencyContact(true);
-    setHasReauthenticationFailed(false);
+    setFailedReauthenticationNumber(undefined);
     try {
       const isAuthenticated = await requestReauthentication(VIEW_EMERGENCY_CONTACT_PROMPT_REASON);
       if (isAuthenticated) {
         router.push(`/emergency/${historyId}`);
       } else {
-        setHasReauthenticationFailed(true);
+        failedReauthenticationCountRef.current += 1;
+        setFailedReauthenticationNumber(failedReauthenticationCountRef.current);
       }
     } finally {
       isOpeningEmergencyContactRef.current = false;
@@ -166,8 +184,11 @@ export function HistoryScreen() {
           }
           contentContainerStyle={styles.listContent}
         />
-        {hasReauthenticationFailed && (
-          <ReauthenticationFailedBanner onDismiss={() => setHasReauthenticationFailed(false)} />
+        {failedReauthenticationNumber !== undefined && (
+          <ReauthenticationFailedBanner
+            key={failedReauthenticationNumber}
+            onDismiss={() => setFailedReauthenticationNumber(undefined)}
+          />
         )}
       </View>
     </View>

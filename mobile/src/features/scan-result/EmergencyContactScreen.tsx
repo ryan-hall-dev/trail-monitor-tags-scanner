@@ -5,7 +5,7 @@
 // logged.
 import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Linking, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { AccessibilityInfo, Linking, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useMidnightResetSubscription } from '../../app-shell/AppShellProvider';
@@ -111,7 +111,7 @@ export function EmergencyContactScreen({ historyId }: EmergencyContactScreenProp
 
         {loadState.kind === 'unavailable' && (
           <Text testID="emergency-unavailable" style={[styles.body, { color: colors.textPrimary }]}>
-            This scan is no longer available
+            This scan is no longer available.
           </Text>
         )}
 
@@ -146,6 +146,7 @@ function EmergencyContactDetails({
   const [callAttemptState, setCallAttemptState] = useState<CallAttemptState>('idle');
   // Null when the stored number cannot be dialled safely: no Call button, only the number to dial.
   const telephoneUrl = buildTelephoneUrl(emergencyContact.phone);
+  const callUnavailableMessage = `This device can’t place the call. Dial ${emergencyContact.phone} manually.`;
 
   async function handleCallPress(dialableTelephoneUrl: string) {
     recordAppActivity();
@@ -158,6 +159,8 @@ function EmergencyContactDetails({
     } catch (error) {
       logger.warn('emergency.call_failed', { error });
       setCallAttemptState('call_unavailable');
+      // The notice appears below the focused Call button; VoiceOver would not read it otherwise.
+      AccessibilityInfo.announceForAccessibility(callUnavailableMessage);
     }
   }
 
@@ -195,9 +198,7 @@ function EmergencyContactDetails({
           />
         )}
         {callAttemptState === 'call_unavailable' && (
-          <ManualDialNotice
-            message={`This device can't place the call. Dial ${emergencyContact.phone} manually.`}
-          />
+          <ManualDialNotice message={callUnavailableMessage} />
         )}
       </Card>
     </>
@@ -250,8 +251,9 @@ const styles = StyleSheet.create({
   contactName: {
     ...TYPOGRAPHY.section,
   },
+  // Larger than body: the number is what a responder reads out or dials by hand.
   contactPhone: {
-    ...TYPOGRAPHY.body,
+    ...TYPOGRAPHY.section,
   },
   body: {
     ...TYPOGRAPHY.body,
