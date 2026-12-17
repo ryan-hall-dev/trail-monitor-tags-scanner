@@ -62,6 +62,7 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "test": "jest",
+    "test:live": "jest --config jest.live.config.js --runInBand",
     "check": "npm run typecheck && npm run lint && npm test",
     "check:no-demo": "bash scripts/check-no-demo-in-prod.sh",
     "generate:test-qr": "tsx scripts/generate-test-qr-sheet.ts",

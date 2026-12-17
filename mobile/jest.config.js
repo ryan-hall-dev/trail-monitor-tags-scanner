@@ -7,6 +7,9 @@ process.env.TZ = 'Europe/London';
 module.exports = {
   preset: 'jest-expo',
   testMatch: ['<rootDir>/__tests__/**/*.test.ts?(x)'],
+  // Live API tests call the real backend and spend a one-time code: only `npm run test:live`
+  // (jest.live.config.js) runs them.
+  testPathIgnorePatterns: ['/node_modules/', '<rootDir>/__tests__/live/'],
   // Runs after the test framework is installed, so it can register both module mocks and
   // beforeEach/afterEach resets of the mock state.
   setupFilesAfterEnv: ['<rootDir>/jest.setup.ts'],

@@ -20,7 +20,7 @@ An iPhone (Android-ready) Expo / React Native scanner app for Trail Monitor Tags
 - `npm run e2e:build`: build the e2e (demo, Release) app for the Simulator; `npm run e2e:test -- <udid> <flow-or-dir>`: run Maestro flows (see `mobile/scripts/e2e/README.md`)
 - `npm run ios`: dev build in the Simulator (no Expo Go; SQLCipher needs a dev build)
 - `npm run ios:e2e`: Release build with the demo variant, for e2e
-- `npm run test:live`: NOT created yet (plan task 6.1: env-gated tests against the real API)
+- `npm run test:live`: live API contract check (plan task 6.1), never part of `npm test`/`check`. Needs `TMT_LIVE_API_BASE_URL`, `TMT_LIVE_ACTIVATION_CODE` (one-time; spent by the single activate call) and `TMT_LIVE_TEST_QR_TEXT` in the shell env only; fails fast if any is missing. Prints statuses and field shapes, never values
 - Maestro flows: `mobile/.maestro/`
 
 ## Folder map

@@ -90,7 +90,8 @@ One A4 PDF with a QR per demo fixture, each labelled with the result the demo bu
 npm run check        # typecheck + lint + all Jest tests: run before every commit
 npm run typecheck    # tsc --noEmit
 npm run lint         # eslint
-npm test             # Jest only
+npm test             # Jest only (excludes the live API check)
+npm run test:live    # live API contract check; needs env vars, see "Connecting to dad's backend"
 npm run format       # Prettier (format:check to only check)
 ```
 
@@ -127,10 +128,20 @@ Blocked until dad provides:
 
 Then:
 
-1. Put the URL (origin only) in `.env.local` as `EXPO_PUBLIC_API_BASE_URL`, with `EXPO_PUBLIC_DEMO_MODE` empty.
-2. Run `npm run ios`, type the code in the app, and scan or deep-link the test tag.
-3. Planned: an env-gated live test suite (`npm run test:live`) that runs activate, lookup, roster and hash match. **This script does not exist yet**; it is part of task 6.1.
-4. Compare the real responses and error codes with `src/api/schemas.ts` and `src/api/errors.ts`, fix them, and remove the `// ASSUMED` markers.
+1. Run the live contract check once (it **spends the activation code**, so the app needs another one):
+
+   ```sh
+   TMT_LIVE_API_BASE_URL=https://… TMT_LIVE_ACTIVATION_CODE=… TMT_LIVE_TEST_QR_TEXT=… npm run test:live
+   ```
+
+   - Set the three variables in the shell for this one run, never in a file. `TMT_LIVE_TEST_QR_TEXT` is the test tag's 64-hex QR text. If any is missing the run stops before any request.
+   - It uses the real `HttpApiClient`: one activate call (never retried; the token stays in memory), then roster download, test-tag hash match and tag lookup.
+   - The report shows, per endpoint, the HTTP status, the response's field names and JSON types, and any schema issue paths. It never prints names, phones, tokens, QR text or hashes.
+   - `npm test` and `npm run check` never run it (`__tests__/live/` is excluded; `jest.live.config.js` runs it).
+
+2. Put the URL (origin only) in `.env.local` as `EXPO_PUBLIC_API_BASE_URL`, with `EXPO_PUBLIC_DEMO_MODE` empty.
+3. Run `npm run ios`, type a fresh code in the app, and scan or deep-link the test tag.
+4. Compare the report with `src/api/schemas.ts` and `src/api/errors.ts`, fix them, and remove the `// ASSUMED` markers.
 
 ## Storage and security
 

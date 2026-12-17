@@ -29,7 +29,27 @@ function simulateSuccessfulSync(): Promise<SyncOutcome> {
   return Promise.resolve('synced');
 }
 
+// Only Date is faked: the screen words dates as Today/Tomorrow/"17 Dec" relative to the real clock.
+const PINNED_NOW = new Date('2026-12-15T12:00:00.000Z');
+const EVERYTHING_EXCEPT_DATE = [
+  'hrtime',
+  'nextTick',
+  'performance',
+  'queueMicrotask',
+  'requestAnimationFrame',
+  'cancelAnimationFrame',
+  'requestIdleCallback',
+  'cancelIdleCallback',
+  'setImmediate',
+  'clearImmediate',
+  'setInterval',
+  'clearInterval',
+  'setTimeout',
+  'clearTimeout',
+] as const;
+
 beforeEach(() => {
+  jest.useFakeTimers({ now: PINNED_NOW, doNotFake: [...EVERYTHING_EXCEPT_DATE] });
   jest.clearAllMocks();
   hydrateAppSettingsFromStorage();
   resetSessionStoreForTests();
@@ -39,6 +59,10 @@ beforeEach(() => {
     isLocked: false,
   });
   mockRosterSync.syncNow.mockImplementation(simulateSuccessfulSync);
+});
+
+afterEach(() => {
+  jest.useRealTimers();
 });
 
 describe('Roster ready screen', () => {
