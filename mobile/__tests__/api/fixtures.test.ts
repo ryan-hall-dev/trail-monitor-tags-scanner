@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import {
+  DEMO_CLUB_CLUSTER_NAME,
   DEMO_CLUB_NAME,
   DEMO_FIXTURE_DISTINCTIVE_RIDER_NAME,
   DEMO_FIXTURE_SENTINEL,
@@ -56,6 +57,23 @@ describe('demo fixtures', () => {
     expect(demoClubStatuses).toEqual(
       expect.arrayContaining(['valid', 'expired', 'revoked', 'cancelled']),
     );
+    const demoClubReasons = DEMO_TAG_FIXTURES.filter((fixture) => fixture.isInDemoClub).map(
+      (fixture) => fixture.wireRider.reason,
+    );
+    expect(demoClubReasons).toEqual(
+      expect.arrayContaining([
+        'expired',
+        'not_yet_valid',
+        'rider_inactive',
+        'rider_cancelled',
+        'tag_revoked',
+        'tag_damaged',
+      ]),
+    );
+    // The fail-safe fixture: a tag_status the app does not know.
+    expect(findDemoTagFixture('unrecognised_status_cancelled').wireRider.tag_status).toBe(
+      'cancelled',
+    );
     const otherClubFixture = findDemoTagFixture('other_club');
     expect(otherClubFixture.isInDemoClub).toBe(false);
     expect(otherClubFixture.wireRider.club_name).not.toBe(DEMO_CLUB_NAME);
@@ -77,7 +95,10 @@ describe('demo fixtures', () => {
         valid_from: fixture.tagValidFrom,
         valid_until: fixture.tagValidUntil,
       })),
-      meta: { club_name: DEMO_CLUB_NAME, valid_until: '2026-12-16T00:00:00+00:00' },
+      meta: {
+        club_cluster: { id: 1, name: DEMO_CLUB_CLUSTER_NAME },
+        valid_until: '2026-12-16T00:00:00+00:00',
+      },
     });
 
     expect(parsedRoster.success).toBe(true);

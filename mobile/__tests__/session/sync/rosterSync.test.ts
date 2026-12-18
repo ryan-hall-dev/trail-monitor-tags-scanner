@@ -497,7 +497,7 @@ describe('rosterSync', () => {
       },
     );
 
-    it('never retries an inactive club, keeps the device and the stored roster, and reports it', async () => {
+    it('never retries a cluster with no active clubs, keeps the device and the stored roster, and reports it', async () => {
       const { controller, downloadRoster, immediateScheduler } = createController();
       await replaceRoster([OLD_ROSTER_ENTRY], {
         validUntil: '2026-12-20T00:00:00.000Z',

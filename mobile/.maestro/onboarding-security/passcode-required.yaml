@@ -23,7 +23,7 @@ tags:
 - assertVisible: 'I’ve set a passcode'
 - assertNotVisible:
     id: 'scanner-content'
-- assertNotVisible: '.*Demo Valley Riders.*'
+- assertNotVisible: '.*Demo Valley Cluster.*'
 - runFlow: _helpers/assert-no-rider-data.yaml
 - takeScreenshot: onboarding-security-passcode-required
 # Re-check while still no passcode: stays blocked with an explanation.
@@ -44,7 +44,7 @@ tags:
     visible:
       id: 'scanner-content'
     timeout: 10000
-- assertVisible: 'Demo Valley Riders'
+- assertVisible: 'Demo Valley Cluster'
 # The passcode screen beats the lock screen, and the lock still applies once a passcode is set.
 - runFlow:
     file: _helpers/lock-with-failing-prompt.yaml

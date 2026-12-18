@@ -140,6 +140,15 @@ const SCHEMA_MIGRATIONS: readonly string[] = [
   CREATE INDEX scan_history_by_day_and_time ON scan_history (local_day, scanned_at);
   CREATE INDEX scan_history_by_day_and_qr_id ON scan_history (local_day, qr_id, scanned_at);
   `,
+  // Adds the tag reason to roster rows. The roster is cleared so the next sync refills it with
+  // reasons (no offline rows without them); scan_history is untouched. The club_name columns stay
+  // (SQLCipher DROP COLUMN support is unverified): roster_meta.club_name now holds the cluster
+  // name, while roster_entries.club_name keeps the rider's own club.
+  `
+  ALTER TABLE roster_entries ADD COLUMN reason TEXT;
+  DELETE FROM roster_entries;
+  DELETE FROM roster_meta;
+  `,
 ];
 
 const MISSING_DATABASE_FILE_MESSAGE_PATTERN = /not found/i;

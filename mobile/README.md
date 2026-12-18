@@ -56,7 +56,7 @@ To use the fake backend in the development variant: `EXPO_PUBLIC_DEMO_MODE=1 npm
 
 Demo mode replaces the backend and Face ID so the whole app can be tried and tested with no server or phone.
 
-- **Fake API** (`src/api/fake/FakeApiClient.ts`) serving **fixtures** (`src/api/fake/fixtures.ts`): a valid rider with and without an emergency contact, expired, revoked, an unrecognised status (`cancelled`), another club's tag, an unregistered tag, and a non-tag payload.
+- **Fake API** (`src/api/fake/FakeApiClient.ts`) serving **fixtures** (`src/api/fake/fixtures.ts`): a valid rider with and without an emergency contact, expired, revoked, one tag per backend reason (expired, not yet valid, rider inactive, rider cancelled, tag revoked, tag damaged), an unrecognised status, another club's tag, an unregistered tag ("Tag not found"), and a non-tag payload.
 - **Fake authenticator** instead of Face ID, so unlock can succeed, fail or cancel on command.
 - **Demo activation codes** (fakes, safe to document): `DEMO-ACTIVATE` succeeds. Any other code is rejected (like the real backend, which answers every bad, used or expired code with the same 422).
 - It is enabled only through an inline `require` behind `process.env.EXPO_PUBLIC_DEMO_MODE === '1'`, never a top-level import (see [ADR 0002](../docs/decisions/0002-api-client-and-demo-mode.md)).
@@ -67,12 +67,12 @@ Only the demo build handles these (scheme `trailmonitortags-demo`; the `-dev` sc
 
 Try one in the Simulator: `xcrun simctl openurl booted "trailmonitortags-demo://debug/scan?payload=valid"`
 
-| Link                                                                                                   | Effect                                                                                                                                                                                        |
-| ------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `debug/scan?payload=<key or 64 hex>`                                                                   | Scan a payload. Keys: `valid`, `valid_no_contact`, `expired`, `revoked`, `cancelled`, `other_club`, `unknown`, `invalid`. Only works on the unlocked tabs.                                    |
-| `debug/scenario?revoked=1\|0&offline=1\|0&rosterValidForSeconds=0..2592000&latencyMs=0..60000&reset=1` | Change the fake backend (any subset of keys; `reset=1` restores defaults first). `revoked=1` applies on the next sync or lookup. `rosterValidForSeconds` applies to the next roster download. |
-| `debug/authenticator?passcodeSet=1\|0&next=success\|failure\|cancel`                                   | Set the result of every later unlock prompt, and whether a device passcode exists.                                                                                                            |
-| `debug/lock`                                                                                           | Lock the app now. The fake authenticator succeeds by default, so send `debug/authenticator?next=failure` first to see the lock screen stay.                                                   |
+| Link                                                                                                   | Effect                                                                                                                                                                                                                          |
+| ------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `debug/scan?payload=<key or 64 hex>`                                                                   | Scan a payload. Keys: `valid`, `valid_no_contact`, `expired`, `revoked`, `not_yet_valid`, `rider_inactive`, `rider_cancelled`, `cancelled`, `tag_damaged`, `other_club`, `unknown`, `invalid`. Only works on the unlocked tabs. |
+| `debug/scenario?revoked=1\|0&offline=1\|0&rosterValidForSeconds=0..2592000&latencyMs=0..60000&reset=1` | Change the fake backend (any subset of keys; `reset=1` restores defaults first). `revoked=1` applies on the next sync or lookup. `rosterValidForSeconds` applies to the next roster download.                                   |
+| `debug/authenticator?passcodeSet=1\|0&next=success\|failure\|cancel`                                   | Set the result of every later unlock prompt, and whether a device passcode exists.                                                                                                                                              |
+| `debug/lock`                                                                                           | Lock the app now. The fake authenticator succeeds by default, so send `debug/authenticator?next=failure` first to see the lock screen stay.                                                                                     |
 
 Full detail and every on-screen selector: [`.maestro/_shared/README.md`](.maestro/_shared/README.md).
 

@@ -133,9 +133,7 @@ describe('SettingsScreen groups', () => {
 
   it('shows the registration details with a shortened scanner ID', async () => {
     await renderSettingsScreen();
-    expect(
-      screen.getByRole('text', { name: 'Registered club, Pine Ridge Club' }),
-    ).toBeOnTheScreen();
+    expect(screen.getByRole('text', { name: 'Club cluster, Pine Ridge Club' })).toBeOnTheScreen();
     expect(screen.getByRole('text', { name: 'Scanner ID, 0f1e2d3c' })).toBeOnTheScreen();
     expect(screen.queryByText(SCANNER_UUID)).toBeNull();
     expect(screen.getByRole('text', { name: 'Device status, Active' })).toBeOnTheScreen();
@@ -155,7 +153,7 @@ describe('SettingsScreen groups', () => {
       rosterSyncStatus: { state: 'idle' },
     });
     await renderSettingsScreen();
-    expect(screen.getByRole('text', { name: 'Registered club, Not synced yet' })).toBeOnTheScreen();
+    expect(screen.getByRole('text', { name: 'Club cluster, Not synced yet' })).toBeOnTheScreen();
     expect(screen.getByRole('text', { name: 'Roster, Not synced yet' })).toBeOnTheScreen();
     expect(screen.getByRole('text', { name: 'Valid until, No roster' })).toBeOnTheScreen();
     expect(screen.getByRole('text', { name: 'Connection, Offline' })).toBeOnTheScreen();

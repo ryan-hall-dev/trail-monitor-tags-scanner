@@ -235,8 +235,15 @@ describe('HistoryScreen', () => {
     expect(unableRow.getByText('Unable to verify')).toBeTruthy();
 
     const invalidRow = within(screen.getByTestId('history-row-history-invalid'));
-    expect(invalidRow.getByText('Not a Trail Monitor Tags tag')).toBeTruthy();
+    // Neutral row text plus the status badge.
+    expect(invalidRow.getAllByText('Invalid QR')).toHaveLength(2);
     expect(invalidRow.queryByText(/Online|Offline/)).toBeNull();
+  });
+
+  it('labels a club_inactive row "No active clubs"', async () => {
+    listTodayMock.mockResolvedValueOnce([{ ...UNABLE_TO_VERIFY, reason: 'club_inactive' }]);
+    await renderHistoryScreen();
+    expect(screen.getByText('No active clubs')).toBeTruthy();
   });
 
   it('never renders personal data on Unable to verify or Invalid QR rows', async () => {
@@ -304,9 +311,7 @@ describe('HistoryScreen', () => {
     expect(
       screen.getByLabelText('12:00, Unable to verify, Offline roster expired, Offline'),
     ).toBeOnTheScreen();
-    expect(
-      screen.getByLabelText('09:45, Invalid QR, Not a Trail Monitor Tags tag'),
-    ).toBeOnTheScreen();
+    expect(screen.getByLabelText('09:45, Invalid QR, Invalid QR')).toBeOnTheScreen();
   });
 
   it('re-authenticates, then opens the emergency contact', async () => {

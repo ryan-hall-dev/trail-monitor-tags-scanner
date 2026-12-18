@@ -33,7 +33,7 @@ tags:
     visible:
       id: 'scanner-content'
     timeout: 10000
-- assertVisible: 'Demo Valley Riders'
+- assertVisible: 'Demo Valley Cluster'
 # 2. Failed prompt (authentication_failed).
 - runFlow:
     file: _helpers/lock-with-failing-prompt.yaml

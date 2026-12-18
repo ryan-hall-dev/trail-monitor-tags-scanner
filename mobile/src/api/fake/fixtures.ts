@@ -11,6 +11,9 @@ import type { LookupRiderWireBody } from '../schemas';
 export const DEMO_FIXTURE_SENTINEL = 'TMT_DEMO_FIXTURE_SENTINEL';
 export const DEMO_FIXTURE_DISTINCTIVE_RIDER_NAME = 'Zebedee Quillfeather';
 
+// The scanner's club cluster (what the header and Settings show) and the rider's own club, which
+// results show. The demo cluster holds the demo club only; the other club's tags are invisible to it.
+export const DEMO_CLUB_CLUSTER_NAME = 'Demo Valley Cluster';
 export const DEMO_CLUB_NAME = 'Demo Valley Riders';
 export const DEMO_OTHER_CLUB_NAME = 'Other Ridge Riders';
 
@@ -26,7 +29,11 @@ export type DemoTagFixtureId =
   | 'valid_with_emergency_contact'
   | 'valid_without_emergency_contact'
   | 'expired'
+  | 'not_yet_valid'
+  | 'rider_inactive'
+  | 'rider_cancelled'
   | 'revoked'
+  | 'tag_damaged'
   | 'unrecognised_status_cancelled'
   | 'other_club';
 
@@ -56,6 +63,7 @@ export const DEMO_TAG_FIXTURES: readonly DemoTagFixture[] = [
     tagValidUntil: '2027-12-31',
     wireRider: {
       tag_status: 'valid',
+      reason: null,
       rider_name: DEMO_FIXTURE_DISTINCTIVE_RIDER_NAME,
       club_name: DEMO_CLUB_NAME,
       ice_name: 'Marigold Quillfeather',
@@ -71,6 +79,7 @@ export const DEMO_TAG_FIXTURES: readonly DemoTagFixture[] = [
     tagValidUntil: '2027-12-31',
     wireRider: {
       tag_status: 'valid',
+      reason: null,
       rider_name: 'Ottoline Brackenridge',
       club_name: DEMO_CLUB_NAME,
       ice_name: null,
@@ -86,6 +95,7 @@ export const DEMO_TAG_FIXTURES: readonly DemoTagFixture[] = [
     tagValidUntil: '2025-12-31',
     wireRider: {
       tag_status: 'expired',
+      reason: 'expired',
       rider_name: 'Barnaby Fernsworth',
       club_name: DEMO_CLUB_NAME,
       ice_name: 'Hettie Fernsworth',
@@ -101,10 +111,75 @@ export const DEMO_TAG_FIXTURES: readonly DemoTagFixture[] = [
     tagValidUntil: '2027-12-31',
     wireRider: {
       tag_status: 'revoked',
+      reason: 'tag_revoked',
       rider_name: 'Imogen Stonecrop',
       club_name: DEMO_CLUB_NAME,
       ice_name: 'Rufus Stonecrop',
       ice_phone: '+44 7700 900789',
+    },
+  },
+  {
+    fixtureId: 'not_yet_valid',
+    qrText: '1a1a1a1a'.repeat(8),
+    qrIdHash: '3f118ed8127e1144f604493e2ee91c5f130288bf0cb71bd7caad7b5c4de78de8',
+    isInDemoClub: true,
+    tagValidFrom: '2027-06-01',
+    tagValidUntil: '2028-05-31',
+    wireRider: {
+      tag_status: 'expired',
+      reason: 'not_yet_valid',
+      rider_name: 'Lavinia Thistlewood',
+      club_name: DEMO_CLUB_NAME,
+      ice_name: 'Percival Thistlewood',
+      ice_phone: '+44 7700 900111',
+    },
+  },
+  {
+    fixtureId: 'rider_inactive',
+    qrText: '1b1b1b1b'.repeat(8),
+    qrIdHash: '139abc26bd4947b987d9e864654898d05cb6700b38dfe75723577b5430be3205',
+    isInDemoClub: true,
+    tagValidFrom: '2026-01-01',
+    tagValidUntil: '2027-12-31',
+    wireRider: {
+      tag_status: 'revoked',
+      reason: 'rider_inactive',
+      rider_name: 'Octavia Wrenfield',
+      club_name: DEMO_CLUB_NAME,
+      ice_name: 'Jasper Wrenfield',
+      ice_phone: '+44 7700 900222',
+    },
+  },
+  {
+    fixtureId: 'rider_cancelled',
+    qrText: '1c1c1c1c'.repeat(8),
+    qrIdHash: '4ed4029b44afb5f339314d2cab0bea4a2f3e64b71d4039b61f864d9c5ca99034',
+    isInDemoClub: true,
+    tagValidFrom: '2026-01-01',
+    tagValidUntil: '2027-12-31',
+    wireRider: {
+      tag_status: 'revoked',
+      reason: 'rider_cancelled',
+      rider_name: 'Ambrose Heatherley',
+      club_name: DEMO_CLUB_NAME,
+      ice_name: 'Clementine Heatherley',
+      ice_phone: '+44 7700 900333',
+    },
+  },
+  {
+    fixtureId: 'tag_damaged',
+    qrText: '1d1d1d1d'.repeat(8),
+    qrIdHash: '650a8fdfdf7206022f3cd150fc248ff2e3e903408838c341e86b904659c7bf25',
+    isInDemoClub: true,
+    tagValidFrom: '2026-01-01',
+    tagValidUntil: '2027-12-31',
+    wireRider: {
+      tag_status: 'revoked',
+      reason: 'tag_damaged',
+      rider_name: 'Philippa Dunmore',
+      club_name: DEMO_CLUB_NAME,
+      ice_name: 'Tobias Dunmore',
+      ice_phone: '+44 7700 900444',
     },
   },
   {
@@ -116,6 +191,7 @@ export const DEMO_TAG_FIXTURES: readonly DemoTagFixture[] = [
     tagValidUntil: '2027-12-31',
     wireRider: {
       tag_status: 'cancelled',
+      reason: null,
       rider_name: 'Cuthbert Mossgrove',
       club_name: DEMO_CLUB_NAME,
       ice_name: 'Winifred Mossgrove',
@@ -131,6 +207,7 @@ export const DEMO_TAG_FIXTURES: readonly DemoTagFixture[] = [
     tagValidUntil: '2027-12-31',
     wireRider: {
       tag_status: 'valid',
+      reason: null,
       rider_name: 'Persephone Ridgeway',
       club_name: DEMO_OTHER_CLUB_NAME,
       ice_name: 'Augustus Ridgeway',

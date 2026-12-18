@@ -19,6 +19,8 @@ import {
   DEMO_FIXTURE_SENTINEL,
   DEMO_SCANNER_UUID,
   DEMO_UNREGISTERED_QR_TEXT,
+  DEMO_CLUB_CLUSTER_NAME,
+  DEMO_TAG_FIXTURES,
   findDemoTagFixture,
 } from '../../src/api/fake/fixtures';
 
@@ -50,7 +52,7 @@ describe('FakeApiClient activation', () => {
 
     expect(deviceActivation.scannerUuid).toBe(DEMO_SCANNER_UUID);
     expect(deviceActivation.authenticationToken).not.toBe('');
-    expect(deviceActivation.clubName).toBe('Demo Valley Riders');
+    expect(deviceActivation.clubName).toBe(DEMO_CLUB_CLUSTER_NAME);
   });
 
   it('rejects any other code and never as a wipe', async () => {
@@ -72,22 +74,30 @@ describe('FakeApiClient activation', () => {
 
 describe('FakeApiClient lookup', () => {
   it.each([
-    ['valid_with_emergency_contact', 'valid', true],
-    ['valid_without_emergency_contact', 'valid', false],
-    ['expired', 'expired', true],
-    ['revoked', 'revoked', true],
-    ['unrecognised_status_cancelled', 'cancelled', true],
-  ] as const)('returns %s with status %s', async (fixtureId, expectedTagStatus, hasContact) => {
-    const fakeApiClient = createFakeClient();
-    const credentials = await activateDemoDevice(fakeApiClient);
-    const fixture = findDemoTagFixture(fixtureId);
+    ['valid_with_emergency_contact', 'valid', undefined, true],
+    ['valid_without_emergency_contact', 'valid', undefined, false],
+    ['expired', 'expired', 'expired', true],
+    ['not_yet_valid', 'expired', 'not_yet_valid', true],
+    ['rider_inactive', 'revoked', 'rider_inactive', true],
+    ['rider_cancelled', 'revoked', 'rider_cancelled', true],
+    ['revoked', 'revoked', 'tag_revoked', true],
+    ['tag_damaged', 'revoked', 'tag_damaged', true],
+    ['unrecognised_status_cancelled', 'cancelled', undefined, true],
+  ] as const)(
+    'returns %s with status %s and reason %s',
+    async (fixtureId, expectedTagStatus, expectedReason, hasContact) => {
+      const fakeApiClient = createFakeClient();
+      const credentials = await activateDemoDevice(fakeApiClient);
+      const fixture = findDemoTagFixture(fixtureId);
 
-    const tagLookupResult = await fakeApiClient.lookupTag({ qrId: fixture.qrText }, credentials);
+      const tagLookupResult = await fakeApiClient.lookupTag({ qrId: fixture.qrText }, credentials);
 
-    expect(tagLookupResult.tagStatus).toBe(expectedTagStatus);
-    expect(tagLookupResult.riderName).toBe(fixture.wireRider.rider_name);
-    expect(tagLookupResult.emergencyContact !== undefined).toBe(hasContact);
-  });
+      expect(tagLookupResult.tagStatus).toBe(expectedTagStatus);
+      expect(tagLookupResult.reason).toBe(expectedReason);
+      expect(tagLookupResult.riderName).toBe(fixture.wireRider.rider_name);
+      expect(tagLookupResult.emergencyContact !== undefined).toBe(hasContact);
+    },
+  );
 
   it.each([
     ['an other-club tag', findDemoTagFixture('other_club').qrText],
@@ -111,11 +121,13 @@ describe('FakeApiClient roster', () => {
 
     // Laravel's toIso8601String() format: an offset, not "Z".
     expect(rosterDownload.validUntil).toBe('2026-12-16T12:00:00+00:00');
-    expect(rosterDownload.clubName).toBe('Demo Valley Riders');
+    expect(rosterDownload.clubName).toBe(DEMO_CLUB_CLUSTER_NAME);
     const rosterHashes = rosterDownload.entries.map((entry) => entry.qrIdHash);
     expect(rosterHashes).not.toContain(findDemoTagFixture('other_club').qrIdHash);
     expect(rosterHashes).toContain(findDemoTagFixture('valid_with_emergency_contact').qrIdHash);
-    expect(rosterDownload.entries).toHaveLength(5);
+    expect(rosterDownload.entries).toHaveLength(
+      DEMO_TAG_FIXTURES.filter((fixture) => fixture.isInDemoClub).length,
+    );
     expect(rosterDownload.entries.map((entry) => entry.riderName)).toContain(
       DEMO_FIXTURE_DISTINCTIVE_RIDER_NAME,
     );

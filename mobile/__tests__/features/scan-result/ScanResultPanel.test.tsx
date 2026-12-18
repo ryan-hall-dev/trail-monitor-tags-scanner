@@ -182,13 +182,31 @@ describe('ScanResultPanel: rider statuses', () => {
     expect(screen.queryByText(/Membership valid until/)).toBeNull();
   });
 
-  it('shows Expired with the expiry date', async () => {
+  it('shows Expired with the rider and the reason line', async () => {
     await renderPanel({
-      scanResult: buildScanResult({ status: 'expired', membershipValidUntil: '2026-11-30' }),
+      scanResult: buildScanResult({
+        status: 'expired',
+        tagReason: 'not_yet_valid',
+        membershipValidUntil: '2026-11-30',
+      }),
     });
     expect(screen.getByLabelText('Expired')).toBeOnTheScreen();
     expect(screen.getByText(RIDER_NAME)).toBeOnTheScreen();
-    expect(screen.getByText('Expired 30 Nov 2026')).toBeOnTheScreen();
+    expect(screen.getByText('Not valid yet')).toBeOnTheScreen();
+    expect(screen.queryByText(/30 Nov 2026/)).toBeNull();
+    expect(screen.getByTestId('scan-result-emergency-contact')).toBeOnTheScreen();
+  });
+
+  it('shows the generic Expired line when the reason is missing', async () => {
+    await renderPanel({ scanResult: buildScanResult({ status: 'expired' }) });
+    expect(screen.getByText('Tag expired')).toBeOnTheScreen();
+  });
+
+  it('shows the damaged-tag reason on Revoked', async () => {
+    await renderPanel({
+      scanResult: buildScanResult({ status: 'revoked', tagReason: 'tag_damaged' }),
+    });
+    expect(screen.getByText('Tag damaged. Ask the club.')).toBeOnTheScreen();
   });
 
   it('shows Revoked with the rider and a revoked notice', async () => {
@@ -242,7 +260,7 @@ describe('ScanResultPanel: no personal data (Q7)', () => {
     ['no_roster', 'No roster on this device', true],
     ['connection_failed', 'Couldn’t verify — no connection', true],
     ['unrecognised_status', 'Unrecognised tag status', false],
-    ['club_inactive', 'Club not active', false],
+    ['club_inactive', 'No active clubs', false],
   ];
 
   it.each(REASON_CASES)(
@@ -277,6 +295,37 @@ describe('ScanResultPanel: no personal data (Q7)', () => {
     expectNoPersonalDataOnScreen();
   });
 
+  it('shows Tag not found for an online 404, with no personal data and no Sync now', async () => {
+    await renderPanel({
+      scanResult: buildResultWithLeakedPersonalData({
+        status: 'invalid_qr',
+        source: 'online',
+        invalidQrCause: 'tag_not_found',
+      }),
+      onSyncNow: jest.fn(),
+    });
+    expect(screen.getByLabelText('Invalid QR')).toBeOnTheScreen();
+    expect(screen.getByText('Tag not found')).toBeOnTheScreen();
+    expect(
+      screen.getByText('This tag isn’t registered with the clubs on this scanner.'),
+    ).toBeOnTheScreen();
+    expect(screen.queryByTestId('scan-result-sync-now')).toBeNull();
+    expectNoPersonalDataOnScreen();
+  });
+
+  it('shows the no active clubs body for club_inactive', async () => {
+    await renderPanel({
+      scanResult: buildResultWithLeakedPersonalData({
+        status: 'unable_to_verify',
+        reason: 'club_inactive',
+        source: 'online',
+      }),
+    });
+    expect(
+      screen.getByText('This scanner has no active clubs. Ask your platform admin.'),
+    ).toBeOnTheScreen();
+  });
+
   it('never puts the rider name in the announcement for a no-data status', async () => {
     await renderPanel({
       scanResult: buildResultWithLeakedPersonalData({
@@ -287,20 +336,6 @@ describe('ScanResultPanel: no personal data (Q7)', () => {
     expect(announceForAccessibilitySpy).toHaveBeenCalledWith(
       'Unable to verify. Not on the offline roster.',
     );
-  });
-
-  it('keeps the online unknown_tag copy and shows no Offline marker online', async () => {
-    await renderPanel({
-      scanResult: buildScanResult({
-        status: 'unable_to_verify',
-        reason: 'unknown_tag',
-        source: 'online',
-      }),
-      rosterLastSyncedAt: ROSTER_SYNCED_AT,
-    });
-    expect(screen.getByText('Tag not recognised')).toBeOnTheScreen();
-    expect(screen.queryByText('Not on the offline roster')).toBeNull();
-    expect(screen.queryByTestId('scan-result-offline-badge')).toBeNull();
   });
 
   it.each<UnableToVerifyReason>(['unknown_tag', 'roster_expired', 'unrecognised_status'])(
@@ -569,6 +604,15 @@ describe('ScanResultPanel: feedback, activity and announcement', () => {
     expect(announceForAccessibilitySpy).toHaveBeenCalledTimes(1);
     expect(announceForAccessibilitySpy).toHaveBeenCalledWith(
       'Valid. Alex Morgan. Membership valid until 31 Dec 2027. Verified offline. Tap Scan next to continue.',
+    );
+  });
+
+  it('includes the reason line in the Revoked announcement', async () => {
+    await renderPanel({
+      scanResult: buildScanResult({ status: 'revoked', tagReason: 'rider_cancelled' }),
+    });
+    expect(announceForAccessibilitySpy).toHaveBeenCalledWith(
+      'Revoked. Alex Morgan. Rider cancelled.',
     );
   });
 

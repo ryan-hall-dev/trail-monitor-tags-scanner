@@ -12,7 +12,10 @@ import {
   DEMO_CLUB_NAME,
   DEMO_UNREGISTERED_QR_TEXT,
   findDemoTagFixture,
+  type DemoTagFixtureId,
 } from '../../src/api/fake/fixtures';
+import { rosterResponseSchema } from '../../src/api/schemas';
+import { logger } from '../../src/logging/logger';
 import { verifyScan } from '../../src/scan/verifyScan';
 import { closeDatabase, openEncryptedDatabase } from '../../src/storage/database';
 import { getById, listToday } from '../../src/storage/historyRepository';
@@ -118,11 +121,48 @@ describe('verifyScan with FakeApiClient and real repositories', () => {
     });
   });
 
-  it.each([
+  const REASON_FIXTURES: readonly (readonly [DemoTagFixtureId, string, string])[] = [
+    ['expired', 'expired', 'expired'],
+    ['not_yet_valid', 'expired', 'not_yet_valid'],
+    ['rider_inactive', 'revoked', 'rider_inactive'],
+    ['rider_cancelled', 'revoked', 'rider_cancelled'],
+    ['revoked', 'revoked', 'tag_revoked'],
+    ['tag_damaged', 'revoked', 'tag_damaged'],
+  ];
+
+  describe.each([
     ['online', false],
     ['offline', true],
-  ])('shows no personal data for another club’s tag (%s)', async (_mode, isNetworkOffline) => {
-    updateFakeApiScenario({ isNetworkOffline });
+  ])('reason fixtures (%s)', (mode, isNetworkOffline) => {
+    it.each(REASON_FIXTURES)(
+      '%s fixture carries tagReason %s/%s',
+      async (fixtureId, status, reason) => {
+        updateFakeApiScenario({ isNetworkOffline });
+
+        const { scanResult } = await scan(findDemoTagFixture(fixtureId).qrText);
+
+        expect(scanResult).toMatchObject({ status, tagReason: reason, source: mode });
+        expect(scanResult.riderName).toBeDefined();
+      },
+    );
+  });
+
+  it('shows Invalid QR (tag not found) online for another club’s tag, without personal data', async () => {
+    const { historyId, scanResult } = await scan(findDemoTagFixture('other_club').qrText);
+
+    expect(scanResult).toMatchObject({
+      status: 'invalid_qr',
+      invalidQrCause: 'tag_not_found',
+      qrId: '',
+    });
+    expect(scanResult.riderName).toBeUndefined();
+    expect(scanResult.clubName).toBeUndefined();
+    expect(scanResult.emergencyContact).toBeUndefined();
+    expect(await getById(historyId)).toMatchObject({ status: 'invalid_qr', qrId: '' });
+  });
+
+  it('keeps another club’s tag as Unable to verify (unknown tag) offline', async () => {
+    updateFakeApiScenario({ isNetworkOffline: true });
 
     const { scanResult } = await scan(findDemoTagFixture('other_club').qrText);
 
@@ -147,14 +187,42 @@ describe('verifyScan with FakeApiClient and real repositories', () => {
     expect(scanResult.riderName).toBeUndefined();
   });
 
-  it('maps an unregistered tag to Unable to verify (unknown tag)', async () => {
+  it('maps an unregistered tag to Invalid QR (tag not found) online', async () => {
     const { scanResult } = await scan(DEMO_UNREGISTERED_QR_TEXT);
 
-    expect(scanResult).toMatchObject({
-      status: 'unable_to_verify',
-      reason: 'unknown_tag',
-      source: 'online',
-    });
+    expect(scanResult).toMatchObject({ status: 'invalid_qr', invalidQrCause: 'tag_not_found' });
+  });
+
+  it('maps a malformed QR to Invalid QR (not a TMT code)', async () => {
+    const { scanResult } = await scan('https://example.com/not-a-trail-monitor-tag');
+
+    expect(scanResult).toMatchObject({ status: 'invalid_qr', invalidQrCause: 'not_a_tmt_code' });
+  });
+
+  it('logs only the dropped row count when a roster row with reason text is invalid', () => {
+    const warnSpy = jest.spyOn(logger, 'warn').mockImplementation(() => undefined);
+    const goodRow = {
+      qr_id_hash: 'ab'.repeat(32),
+      tag_status: 'revoked',
+      reason: 'tag_damaged',
+      rider_name: 'Rider Example',
+      club_name: 'Example Club',
+    };
+    try {
+      rosterResponseSchema.parse({
+        data: [goodRow, { ...goodRow, qr_id_hash: 'not-a-hash', reason: 'secret_reason_text' }],
+        meta: {
+          club_cluster: { name: 'Example Cluster' },
+          valid_until: new Date(SCAN_TIME.getTime() + ONE_DAY_IN_MILLISECONDS).toISOString(),
+        },
+      });
+
+      expect(warnSpy.mock.calls).toEqual([
+        ['api.roster_invalid_rows_dropped', { droppedRiderCount: 1 }],
+      ]);
+    } finally {
+      warnSpy.mockRestore();
+    }
   });
 
   it('rethrows revocation without storing the scan', async () => {

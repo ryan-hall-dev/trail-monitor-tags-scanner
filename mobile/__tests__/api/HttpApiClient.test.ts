@@ -85,13 +85,18 @@ const validActivateWireBody = {
     scanner_uuid: 'uuid-1',
     authentication_token: syntheticBearerValue,
     token_type: 'Bearer',
-    club_name: 'Test Club',
+    club_cluster: { id: 1, name: 'Test Cluster' },
+    clubs: [{ id: 2, name: 'Test Club' }],
   },
 };
 
 const validRosterWireBody = {
   data: [{ qr_id_hash: 'CD'.repeat(32), ...riderWireFields }],
-  meta: { club_name: 'Test Club', valid_until: '2026-12-16T10:00:00+00:00' },
+  meta: {
+    club_cluster: { id: 1, name: 'Test Cluster' },
+    clubs: [{ id: 2, name: 'Test Club' }],
+    valid_until: '2026-12-16T10:00:00+00:00',
+  },
 };
 
 const neverSettles = () => new Promise<Response>(() => undefined);
@@ -111,7 +116,7 @@ describe('HttpApiClient requests', () => {
     expect(deviceActivation).toEqual({
       scannerUuid: 'uuid-1',
       authenticationToken: syntheticBearerValue,
-      clubName: 'Test Club',
+      clubName: 'Test Cluster',
     });
     expect(recordedRequests).toHaveLength(1);
     expect(recordedRequests[0].url).toBe(`${API_BASE_URL}/api/v1/scanner/activate`);
@@ -165,6 +170,35 @@ describe('HttpApiClient requests', () => {
     });
   });
 
+  it('carries a lookup reason and ignores result', async () => {
+    const { client } = createClient(() =>
+      jsonResponse(200, {
+        data: {
+          ...riderWireFields,
+          tag_status: 'revoked',
+          result: 'invalid',
+          reason: 'tag_damaged',
+        },
+      }),
+    );
+
+    await expect(client.lookupTag({ qrId: QR_ID }, credentials)).resolves.toMatchObject({
+      tagStatus: 'revoked',
+      reason: 'tag_damaged',
+    });
+  });
+
+  it('rejects a roster that only has the old meta.club_name', async () => {
+    const { client } = createClient(() =>
+      jsonResponse(200, {
+        ...validRosterWireBody,
+        meta: { club_name: 'Test Club', valid_until: '2026-12-16T10:00:00+00:00' },
+      }),
+    );
+
+    await expect(client.downloadRoster(credentials)).rejects.toBeInstanceOf(ContractError);
+  });
+
   it('downloads the roster with GET, no body and the bearer header, mapped to camelCase', async () => {
     const { client, recordedRequests } = createClient(() => jsonResponse(200, validRosterWireBody));
 
@@ -172,7 +206,7 @@ describe('HttpApiClient requests', () => {
 
     expect(rosterDownload).toEqual({
       validUntil: '2026-12-16T10:00:00+00:00',
-      clubName: 'Test Club',
+      clubName: 'Test Cluster',
       entries: [
         {
           qrIdHash: 'cd'.repeat(32),
@@ -333,7 +367,7 @@ describe('HttpApiClient error mapping (verified from backend source 2026-12-17)'
     ['activate', activate, 500, undefined, NetworkError],
     ['lookup', lookup, 401, { message: 'Scanner authentication required.' }, DeviceRevokedError],
     ['lookup', lookup, 401, { message: 'Scanner is not authorized.' }, DeviceRevokedError],
-    ['lookup', lookup, 403, { message: 'This club is not active.' }, ClubInactiveError],
+    ['lookup', lookup, 403, { message: 'This cluster has no active clubs.' }, ClubInactiveError],
     ['lookup', lookup, 404, { message: 'Tag not found.' }, TagNotFoundError],
     ['lookup', lookup, 422, { message: 'The qr id field is invalid.' }, ContractError],
     ['lookup', lookup, 408, undefined, NetworkError],
@@ -342,7 +376,7 @@ describe('HttpApiClient error mapping (verified from backend source 2026-12-17)'
     ['lookup', lookup, 503, '<html>maintenance</html>', NetworkError],
     ['lookup', lookup, 418, undefined, ContractError],
     ['roster', roster, 401, { message: 'Scanner is not authorized.' }, DeviceRevokedError],
-    ['roster', roster, 403, { message: 'This club is not active.' }, ClubInactiveError],
+    ['roster', roster, 403, { message: 'This cluster has no active clubs.' }, ClubInactiveError],
     ['roster', roster, 404, undefined, ContractError],
     ['roster', roster, 429, undefined, NetworkError],
     ['roster', roster, 502, undefined, NetworkError],
@@ -453,10 +487,26 @@ describe('HttpApiClient contract errors', () => {
 });
 
 describe('HttpApiClient activation response tolerance', () => {
-  it('still activates when the response has no club_name (the code is already spent)', async () => {
+  it('still activates when the response has no club_cluster (the code is already spent)', async () => {
     const { client } = createClient(() =>
       jsonResponse(201, {
         data: { scanner_uuid: 'uuid-1', authentication_token: syntheticBearerValue },
+      }),
+    );
+
+    await expect(
+      client.activateDevice({ activationCode: 'A', deviceName: 'iPhone', platform: 'ios' }),
+    ).resolves.toEqual({ scannerUuid: 'uuid-1', authenticationToken: syntheticBearerValue });
+  });
+
+  it('still activates when the club_cluster is malformed', async () => {
+    const { client } = createClient(() =>
+      jsonResponse(201, {
+        data: {
+          scanner_uuid: 'uuid-1',
+          authentication_token: syntheticBearerValue,
+          club_cluster: 'not an object',
+        },
       }),
     );
 

@@ -11,6 +11,7 @@ import { runDatabaseOperation } from './database';
 export interface RosterMeta {
   validUntil: string;
   syncedAt: string;
+  /** The scanner's club cluster name (the column and field keep the name `club_name`/`clubName`). */
   clubName?: string;
 }
 
@@ -22,6 +23,7 @@ interface RosterEntryRow {
   emergency_contact_name: string | null;
   emergency_contact_phone: string | null;
   membership_valid_until: string | null;
+  reason: string | null;
 }
 
 interface RosterMetaRow {
@@ -47,6 +49,7 @@ function toRosterEntry(row: RosterEntryRow): RosterEntry {
     tagStatus: row.tag_status,
     emergencyContact: toEmergencyContact(row.emergency_contact_name, row.emergency_contact_phone),
     membershipValidUntil: row.membership_valid_until ?? undefined,
+    reason: row.reason ?? undefined,
   };
 }
 
@@ -59,8 +62,8 @@ export function replaceRoster(entries: readonly RosterEntry[], meta: RosterMeta)
       // One prepared statement for every entry: rosters can hold thousands of rows.
       const insertRosterEntryStatement = await database.prepareAsync(
         `INSERT INTO roster_entries (qr_id_hash, rider_name, club_name, tag_status,
-           emergency_contact_name, emergency_contact_phone, membership_valid_until)
-         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+           emergency_contact_name, emergency_contact_phone, membership_valid_until, reason)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
       );
       try {
         for (const entry of entries) {
@@ -72,6 +75,7 @@ export function replaceRoster(entries: readonly RosterEntry[], meta: RosterMeta)
             entry.emergencyContact?.name ?? null,
             entry.emergencyContact?.phone ?? null,
             entry.membershipValidUntil ?? null,
+            entry.reason ?? null,
           );
         }
       } finally {

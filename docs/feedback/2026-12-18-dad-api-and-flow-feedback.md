@@ -4,6 +4,8 @@ Source: dad, after the first TestFlight build (1.0.0 build 1, dev API). Checked 
 
 ## 1. API scan results (dad's list)
 
+**Status 2026-12-18: done in plan `api-scan-results-alignment` (code implemented; pending the live check, task 5.2).**
+
 - Valid: the tag is valid.
 - Invalid: subscription expired, rider cancelled, tag revoked, tag does not exist, QR code invalid.
 - Device revoked: the scanning device is no longer authorised.
@@ -17,6 +19,8 @@ Source: dad, after the first TestFlight build (1.0.0 build 1, dev API). Checked 
 - Needs the backend repo re-read first (response shape, tag_status values, 401/403/404 semantics, roster endpoint), then `npm run test:live`.
 
 ## 2. App-side error handling (dad's list)
+
+**Status 2026-12-18: wording done in plan `api-scan-results-alignment` (pending live check 5.2). The damaged-QR camera hint is still open (next plan).**
 
 - No internet / connection failure: already handled (offline roster fallback, connectivity pill).
 - Outdated local roster: already handled (roster_expired, Sync now).

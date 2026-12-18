@@ -10,10 +10,10 @@
 // its session discards its result and leaves the store alone (the wipe already reset it).
 //
 // Errors: only NetworkError is retried (bounded, with backoff); a ContractError (bad response
-// shape) would fail the same way again. ClubInactiveError (roster 403) is not retried and does not
-// wipe: the sync fails and Settings explains it. DeviceRevokedError (roster 401) is never retried and
-// wipes the device as revoked, but only while the run's session generation is still current, so a
-// stale run can never wipe a newer session. RequestCancelledError is never retried. Not activated
+// shape) would fail the same way again. ClubInactiveError (roster 403: the cluster has no active
+// clubs) is not retried and does not wipe: the sync fails and Settings explains it.
+// DeviceRevokedError (roster 401) is never retried and wipes the device as revoked, but only while
+// the run's session generation is still current, so a stale run can never wipe a newer session. RequestCancelledError is never retried. Not activated
 // (no credentials, or credentials of an activation that has not finished) skips quietly. The 15 s
 // timeout lives in HttpApiClient.
 //

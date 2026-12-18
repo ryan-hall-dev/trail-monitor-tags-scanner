@@ -26,9 +26,13 @@ export interface TestQrSheetEntry {
 const EXPECTED_RESULT_LABEL_BY_FIXTURE_ID: Record<DemoTagFixtureId, string> = {
   valid_with_emergency_contact: 'VALID',
   valid_without_emergency_contact: 'VALID (no ICE contact)',
-  expired: 'EXPIRED',
-  revoked: 'REVOKED',
-  unrecognised_status_cancelled: 'UNABLE TO VERIFY (cancelled)',
+  expired: 'EXPIRED (Tag expired)',
+  not_yet_valid: 'EXPIRED (Not valid yet)',
+  rider_inactive: 'REVOKED (Subscription not active)',
+  rider_cancelled: 'REVOKED (Rider cancelled)',
+  revoked: 'REVOKED (Tag revoked)',
+  tag_damaged: 'REVOKED (Tag damaged)',
+  unrecognised_status_cancelled: 'UNABLE TO VERIFY (unrecognised status)',
   other_club: 'UNABLE TO VERIFY (other club)',
 };
 
@@ -40,13 +44,14 @@ export function listTestQrSheetEntries(): TestQrSheetEntry[] {
       fixture.isInDemoClub ? fixture.wireRider.rider_name : 'No rider shown',
       fixture.wireRider.club_name,
       `Backend status: ${fixture.wireRider.tag_status}`,
+      `Backend reason: ${fixture.wireRider.reason ?? 'none'}`,
     ],
   }));
   return [
     ...fixtureEntries,
     {
       qrText: DEMO_UNREGISTERED_QR_TEXT,
-      expectedResultLabel: 'UNABLE TO VERIFY (unknown tag)',
+      expectedResultLabel: 'TAG NOT FOUND (offline: UNABLE TO VERIFY)',
       detailLines: ['No rider shown', 'Tag exists in no club'],
     },
     {
@@ -63,9 +68,9 @@ const PAGE_WIDTH = 595.28;
 const PAGE_HEIGHT = 841.89;
 const PAGE_MARGIN = 36;
 const GRID_COLUMN_COUNT = 3;
-const GRID_CELL_HEIGHT = 200;
+const GRID_CELL_HEIGHT = 170;
 const GRID_TOP = PAGE_HEIGHT - PAGE_MARGIN - 56;
-const QR_DRAWN_SIZE = 130;
+const QR_DRAWN_SIZE = 110;
 const QR_QUIET_ZONE_MODULES = 4;
 const LABEL_FONT_SIZE = 9;
 const DETAIL_FONT_SIZE = 8;

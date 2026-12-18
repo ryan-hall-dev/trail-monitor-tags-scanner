@@ -29,7 +29,7 @@ tags:
 - assertVisible: 'Access revoked'
 - assertVisible: 'This device’s access was removed by your platform admin. Local data has been deleted.'
 - assertVisible: 'Ask your platform admin for a new activation code.'
-- assertNotVisible: '.*Demo Valley Riders.*'
+- assertNotVisible: '.*Demo Valley Cluster.*'
 - assertNotVisible: '.*0d3e0000.*'
 - runFlow: _helpers/assert-no-rider-data.yaml
 - takeScreenshot: onboarding-security-access-revoked

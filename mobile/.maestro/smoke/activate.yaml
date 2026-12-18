@@ -10,5 +10,5 @@ tags:
 - assertVisible:
     id: 'today-scan-count'
 - assertVisible: '0 scans today.*'
-- assertVisible: 'Demo Valley Riders'
+- assertVisible: 'Demo Valley Cluster'
 - takeScreenshot: smoke-activate-scan-tab

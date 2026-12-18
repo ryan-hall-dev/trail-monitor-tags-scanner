@@ -24,12 +24,15 @@ import {
 import { activateResponseSchema, lookupResponseSchema, rosterResponseSchema } from '../schemas';
 import {
   DEMO_ACCEPTED_ACTIVATION_CODE,
+  DEMO_CLUB_CLUSTER_NAME,
   DEMO_CLUB_NAME,
   DEMO_FIXTURE_SENTINEL,
   DEMO_SCANNER_UUID,
   DEMO_TAG_FIXTURES,
 } from './fixtures';
 
+const DEMO_CLUB_CLUSTER_ID = 1;
+const DEMO_CLUB_ID = 1;
 const ONE_DAY_IN_MILLISECONDS = 24 * 60 * 60 * 1000;
 // "Roster expiring soon" preset: long enough to sync, short enough to watch it expire.
 export const ROSTER_EXPIRING_SOON_VALID_FOR_MILLISECONDS = 2 * 60 * 1000;
@@ -127,7 +130,8 @@ export class FakeApiClient implements ApiClient {
         scanner_uuid: DEMO_SCANNER_UUID,
         authentication_token: createDemoBearerValue(),
         token_type: 'Bearer',
-        club_name: DEMO_CLUB_NAME,
+        club_cluster: { id: DEMO_CLUB_CLUSTER_ID, name: DEMO_CLUB_CLUSTER_NAME },
+        clubs: [{ id: DEMO_CLUB_ID, name: DEMO_CLUB_NAME }],
       },
     });
   }
@@ -162,7 +166,8 @@ export class FakeApiClient implements ApiClient {
     return rosterResponseSchema.parse({
       data: rosterRows,
       meta: {
-        club_name: DEMO_CLUB_NAME,
+        club_cluster: { id: DEMO_CLUB_CLUSTER_ID, name: DEMO_CLUB_CLUSTER_NAME },
+        clubs: [{ id: DEMO_CLUB_ID, name: DEMO_CLUB_NAME }],
         generated_at: formatIso8601WithUtcOffset(this.now()),
         valid_until: formatIso8601WithUtcOffset(validUntil),
         count: rosterRows.length,

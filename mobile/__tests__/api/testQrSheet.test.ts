@@ -10,10 +10,15 @@ describe('test QR sheet', () => {
     expect(sheetEntries.map((entry) => entry.expectedResultLabel)).toEqual(
       expect.arrayContaining([
         'VALID',
-        'EXPIRED',
-        'REVOKED',
+        'EXPIRED (Tag expired)',
+        'EXPIRED (Not valid yet)',
+        'REVOKED (Subscription not active)',
+        'REVOKED (Rider cancelled)',
+        'REVOKED (Tag revoked)',
+        'REVOKED (Tag damaged)',
+        'UNABLE TO VERIFY (unrecognised status)',
         'INVALID QR',
-        'UNABLE TO VERIFY (unknown tag)',
+        'TAG NOT FOUND (offline: UNABLE TO VERIFY)',
       ]),
     );
   });
@@ -45,6 +50,6 @@ describe('test QR sheet', () => {
   it('refuses more entries than fit on one page', () => {
     const tooManyEntries = Array.from({ length: 13 }, () => listTestQrSheetEntries()[0]);
 
-    expect(() => buildTestQrSheetPdf(tooManyEntries)).toThrow(/fits 9 entries/);
+    expect(() => buildTestQrSheetPdf(tooManyEntries)).toThrow(/fits 12 entries/);
   });
 });

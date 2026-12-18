@@ -325,7 +325,7 @@ describe('deviceSession', () => {
       await activateDevice(DEMO_ACCEPTED_ACTIVATION_CODE.toLowerCase(), new FakeApiClient());
 
       expect(getSessionState().activationState).toBe('activated');
-      expect(getSessionState().clubName).toBe('Demo Valley Riders');
+      expect(getSessionState().clubName).toBe('Demo Valley Cluster');
     });
 
     it.each([

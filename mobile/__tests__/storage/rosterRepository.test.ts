@@ -52,6 +52,23 @@ describe('rosterRepository', () => {
     expect(await findByHash('f'.repeat(64))).toBeNull();
   });
 
+  it('round-trips the reason and reads a missing reason back as undefined', async () => {
+    const entryWithReason: RosterEntry = { ...NEW_ROSTER[0], reason: 'membership_lapsed' };
+    const entryWithoutReason: RosterEntry = {
+      qrIdHash: 'd'.repeat(64),
+      riderName: 'Rider D',
+      clubName: 'Club A',
+      tagStatus: 'valid',
+    };
+
+    await replaceRoster([entryWithReason, entryWithoutReason], NEW_META);
+
+    expect(await findByHash(entryWithReason.qrIdHash)).toEqual(entryWithReason);
+    const readBack = await findByHash(entryWithoutReason.qrIdHash);
+    expect(readBack?.reason).toBeUndefined();
+    expect(readBack).toEqual(entryWithoutReason);
+  });
+
   it('returns null meta before any sync, then the stored meta', async () => {
     expect(await getRosterMeta()).toBeNull();
 

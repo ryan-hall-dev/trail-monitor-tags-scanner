@@ -2,7 +2,7 @@
 // share one source of truth. Unable to verify and Invalid QR copy never includes personal data (Q7).
 import { formatLocalHoursMinutes } from '../../components/ConnectivityPill';
 import { scanStatusAllowsPersonalData } from '../../domain/scanStatusRules';
-import type { ScanResult, UnableToVerifyReason } from '../../domain/types';
+import type { ScanResult, TagReason, UnableToVerifyReason } from '../../domain/types';
 import { STATUS_LABELS } from '../../theme/statusPresentation';
 
 export const VALID_AUTO_RESET_SECONDS = 3;
@@ -19,9 +19,10 @@ export const UNABLE_TO_VERIFY_EXPLANATION_BY_REASON: Readonly<
   Record<UnableToVerifyReason, NoPersonalDataExplanation>
 > = {
   unknown_tag: {
-    title: 'Tag not recognised',
-    detail: 'This tag is not on this club’s roster.',
-    nextAction: 'scan_next',
+    // Online unknown tags are Invalid QR "Tag not found" now; this is only the offline roster miss.
+    title: 'Not on the offline roster',
+    detail: 'This tag may have been added since the last sync. Reconnect and sync to check again.',
+    nextAction: 'sync_now',
   },
   roster_expired: {
     title: 'Offline roster has expired',
@@ -44,23 +45,21 @@ export const UNABLE_TO_VERIFY_EXPLANATION_BY_REASON: Readonly<
     nextAction: 'scan_next',
   },
   club_inactive: {
-    title: 'Club not active',
-    detail: 'This club isn’t active. Ask your platform admin.',
+    title: 'No active clubs',
+    detail: 'This scanner has no active clubs. Ask your platform admin.',
     nextAction: 'scan_next',
   },
-};
-
-// unknown_tag from the offline roster only means "not on the copy saved here": the rider may have
-// been added since the last sync, so the copy is softer than the online "Tag not recognised".
-export const OFFLINE_UNKNOWN_TAG_EXPLANATION: NoPersonalDataExplanation = {
-  title: 'Not on the offline roster',
-  detail: 'This tag may have been added since the last sync. Reconnect and sync to check again.',
-  nextAction: 'sync_now',
 };
 
 export const INVALID_QR_EXPLANATION: NoPersonalDataExplanation = {
   title: 'This isn’t a Trail Monitor Tags code',
   detail: 'Scan the QR code on a Trail Monitor Tags tag.',
+  nextAction: 'scan_next',
+};
+
+export const TAG_NOT_FOUND_EXPLANATION: NoPersonalDataExplanation = {
+  title: 'Tag not found',
+  detail: 'This tag isn’t registered with the clubs on this scanner.',
   nextAction: 'scan_next',
 };
 
@@ -73,14 +72,15 @@ const UNABLE_TO_VERIFY_WITHOUT_REASON_EXPLANATION: NoPersonalDataExplanation = {
 
 /** The reason panel for unable_to_verify / invalid_qr. Throws for statuses that have no reason. */
 export function getNoPersonalDataExplanation(scanResult: ScanResult): NoPersonalDataExplanation {
-  if (scanResult.status === 'invalid_qr') return INVALID_QR_EXPLANATION;
+  if (scanResult.status === 'invalid_qr') {
+    return scanResult.invalidQrCause === 'tag_not_found'
+      ? TAG_NOT_FOUND_EXPLANATION
+      : INVALID_QR_EXPLANATION;
+  }
   if (scanResult.status !== 'unable_to_verify') {
     throw new Error(`No reason explanation for status ${scanResult.status}.`);
   }
   if (scanResult.reason === undefined) return UNABLE_TO_VERIFY_WITHOUT_REASON_EXPLANATION;
-  if (scanResult.reason === 'unknown_tag' && scanResult.source === 'offline') {
-    return OFFLINE_UNKNOWN_TAG_EXPLANATION;
-  }
   return UNABLE_TO_VERIFY_EXPLANATION_BY_REASON[scanResult.reason];
 }
 
@@ -113,14 +113,31 @@ export function formatMembershipDate(membershipValidUntil: string): string {
   return `${date.getDate()} ${MONTH_ABBREVIATIONS[date.getMonth()]} ${date.getFullYear()}`;
 }
 
-/** The one detail line under the rider (membership date, or the revoked notice). */
+export const TAG_REASON_LINES: Readonly<Record<TagReason, string>> = {
+  expired: 'Tag expired',
+  not_yet_valid: 'Not valid yet',
+  rider_inactive: 'Subscription not active',
+  rider_cancelled: 'Rider cancelled',
+  tag_revoked: 'Tag revoked',
+  tag_damaged: 'Tag damaged. Ask the club.',
+};
+
+/**
+ * The reason line for an Expired / Revoked result. tag_status drives the screen, the reason only the
+ * wording: a missing reason gives the generic line for the status.
+ */
+function describeTagReasonLine(scanResult: ScanResult): string {
+  if (scanResult.tagReason !== undefined) return TAG_REASON_LINES[scanResult.tagReason];
+  return scanResult.status === 'revoked' ? 'Tag revoked' : 'Tag expired';
+}
+
+/** The one detail line under the rider (membership date, or the Expired / Revoked reason). */
 export function describeRiderDetailLine(scanResult: ScanResult): string | undefined {
-  if (scanResult.status === 'revoked') return 'Tag revoked';
+  if (scanResult.status === 'expired' || scanResult.status === 'revoked') {
+    return describeTagReasonLine(scanResult);
+  }
   if (scanResult.membershipValidUntil === undefined) return undefined;
-  const membershipDate = formatMembershipDate(scanResult.membershipValidUntil);
-  return scanResult.status === 'expired'
-    ? `Expired ${membershipDate}`
-    : `Membership valid until ${membershipDate}`;
+  return `Membership valid until ${formatMembershipDate(scanResult.membershipValidUntil)}`;
 }
 
 export function describeOfflineVerification(rosterSyncedAt: string | undefined): string {

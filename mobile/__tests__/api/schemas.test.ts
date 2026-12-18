@@ -1,8 +1,14 @@
 import { logger } from '../../src/logging/logger';
-import { rosterResponseSchema, type RosterResponseWireBody } from '../../src/api/schemas';
+import {
+  activateResponseSchema,
+  lookupResponseSchema,
+  rosterResponseSchema,
+  type RosterResponseWireBody,
+} from '../../src/api/schemas';
 
 const VALID_UNTIL = '2026-12-20T00:00:00+00:00';
 const CLUB_NAME = 'Sample Club';
+const CLUSTER_META = { club_cluster: { id: 1, name: CLUB_NAME }, valid_until: VALID_UNTIL };
 const GOOD_RIDER = {
   qr_id_hash: 'AB'.repeat(32),
   tag_status: 'valid',
@@ -13,7 +19,7 @@ const GOOD_RIDER = {
 };
 
 function rosterWireBody(riders: unknown[]): unknown {
-  return { data: riders, meta: { club_name: CLUB_NAME, valid_until: VALID_UNTIL } };
+  return { data: riders, meta: CLUSTER_META };
 }
 
 describe('rosterResponseSchema', () => {
@@ -30,7 +36,7 @@ describe('rosterResponseSchema', () => {
   it('maps a valid roster to camelCase entries with lowercase hashes and logs nothing', () => {
     const wireBody: RosterResponseWireBody = {
       data: [GOOD_RIDER],
-      meta: { club_name: CLUB_NAME, valid_until: VALID_UNTIL },
+      meta: CLUSTER_META,
     };
 
     expect(rosterResponseSchema.parse(wireBody)).toEqual({
@@ -89,21 +95,27 @@ describe('rosterResponseSchema', () => {
 
   it.each([
     ['a missing meta', { data: [GOOD_RIDER] }],
-    ['a missing valid_until', { data: [GOOD_RIDER], meta: { club_name: CLUB_NAME } }],
-    [
-      'a null valid_until',
-      { data: [GOOD_RIDER], meta: { club_name: CLUB_NAME, valid_until: null } },
-    ],
+    ['a missing valid_until', { data: [GOOD_RIDER], meta: { club_cluster: { name: CLUB_NAME } } }],
+    ['a null valid_until', { data: [GOOD_RIDER], meta: { ...CLUSTER_META, valid_until: null } }],
     [
       'a non-date valid_until',
-      { data: [GOOD_RIDER], meta: { club_name: CLUB_NAME, valid_until: '16/12/2026' } },
+      { data: [GOOD_RIDER], meta: { ...CLUSTER_META, valid_until: '16/12/2026' } },
     ],
-    ['a missing club_name', { data: [GOOD_RIDER], meta: { valid_until: VALID_UNTIL } }],
-    ['a missing data list', { meta: { club_name: CLUB_NAME, valid_until: VALID_UNTIL } }],
+    ['a missing club_cluster', { data: [GOOD_RIDER], meta: { valid_until: VALID_UNTIL } }],
     [
-      'a data object instead of a list',
-      { data: { 0: GOOD_RIDER }, meta: { club_name: CLUB_NAME, valid_until: VALID_UNTIL } },
+      'the old meta.club_name instead of club_cluster',
+      { data: [GOOD_RIDER], meta: { club_name: CLUB_NAME, valid_until: VALID_UNTIL } },
     ],
+    [
+      'a null club_cluster',
+      { data: [GOOD_RIDER], meta: { club_cluster: null, valid_until: VALID_UNTIL } },
+    ],
+    [
+      'a blank club_cluster name',
+      { data: [GOOD_RIDER], meta: { club_cluster: { name: ' ' }, valid_until: VALID_UNTIL } },
+    ],
+    ['a missing data list', { meta: CLUSTER_META }],
+    ['a data object instead of a list', { data: { 0: GOOD_RIDER }, meta: CLUSTER_META }],
     [
       'the pre-verification envelope (valid_until + riders)',
       { valid_until: VALID_UNTIL, riders: [] },
@@ -122,7 +134,7 @@ describe('rosterResponseSchema', () => {
       expect(
         rosterResponseSchema.safeParse({
           data: [GOOD_RIDER],
-          meta: { club_name: CLUB_NAME, valid_until: validUntil },
+          meta: { ...CLUSTER_META, valid_until: validUntil },
         }).success,
       ).toBe(true);
     }
@@ -134,7 +146,7 @@ describe('rosterResponseSchema', () => {
     expect(
       rosterResponseSchema.safeParse({
         data: [GOOD_RIDER],
-        meta: { club_name: CLUB_NAME, valid_until: '2026-12-20 00:00:00' },
+        meta: { ...CLUSTER_META, valid_until: '2026-12-20 00:00:00' },
       }).success,
     ).toBe(false);
   });
@@ -142,10 +154,122 @@ describe('rosterResponseSchema', () => {
   it('ignores the per-row tag validity dates and meta extras', () => {
     const parsedRoster = rosterResponseSchema.parse({
       data: [{ ...GOOD_RIDER, valid_from: '2026-01-01', valid_until: '2025-01-01' }],
-      meta: { club_name: CLUB_NAME, valid_until: VALID_UNTIL, generated_at: 'x', count: 99 },
+      meta: { ...CLUSTER_META, clubs: [{ id: 2, name: 'Other' }], generated_at: 'x', count: 99 },
     });
 
     expect(parsedRoster.validUntil).toBe(VALID_UNTIL);
     expect(parsedRoster.entries).toHaveLength(1);
+  });
+});
+
+describe('roster reason', () => {
+  it('carries a reason string through and leaves it off when null or missing', () => {
+    const parsedRoster = rosterResponseSchema.parse(
+      rosterWireBody([
+        { ...GOOD_RIDER, tag_status: 'revoked', result: 'invalid', reason: 'rider_inactive' },
+        { ...GOOD_RIDER, qr_id_hash: 'cd'.repeat(32), reason: null },
+        { ...GOOD_RIDER, qr_id_hash: 'ce'.repeat(32) },
+      ]),
+    );
+
+    expect(parsedRoster.entries.map((entry) => entry.reason)).toEqual([
+      'rider_inactive',
+      undefined,
+      undefined,
+    ]);
+    expect('reason' in parsedRoster.entries[1]).toBe(false);
+  });
+
+  it('keeps a row whose reason is an unknown string', () => {
+    const parsedRoster = rosterResponseSchema.parse(
+      rosterWireBody([{ ...GOOD_RIDER, tag_status: 'revoked', reason: 'brand_new_reason' }]),
+    );
+
+    expect(parsedRoster.entries).toHaveLength(1);
+    expect(parsedRoster.entries[0].reason).toBe('brand_new_reason');
+  });
+
+  it('keeps rows whose reason is a number or an object, with the reason absent', () => {
+    const parsedRoster = rosterResponseSchema.parse(
+      rosterWireBody([
+        { ...GOOD_RIDER, reason: 5 },
+        { ...GOOD_RIDER, qr_id_hash: 'cd'.repeat(32), reason: {} },
+      ]),
+    );
+
+    expect(parsedRoster.entries).toHaveLength(2);
+    expect(parsedRoster.entries[0]).not.toHaveProperty('reason');
+    expect(parsedRoster.entries[1]).not.toHaveProperty('reason');
+  });
+});
+
+describe('lookupResponseSchema reason', () => {
+  const riderData = {
+    tag_status: 'expired',
+    rider_name: 'Sample Rider',
+    club_name: 'Sample Club',
+    ice_name: 'Sample Contact',
+    ice_phone: '+440000000000',
+  };
+
+  it('carries result-bearing responses with a reason, ignoring result', () => {
+    const lookupResult = lookupResponseSchema.parse({
+      data: { ...riderData, result: 'invalid', reason: 'not_yet_valid' },
+    });
+
+    expect(lookupResult.reason).toBe('not_yet_valid');
+    expect(lookupResult).not.toHaveProperty('result');
+  });
+
+  it('tolerates a null, missing or unknown reason', () => {
+    expect(lookupResponseSchema.parse({ data: { ...riderData, reason: null } })).not.toHaveProperty(
+      'reason',
+    );
+    expect(lookupResponseSchema.parse({ data: riderData })).not.toHaveProperty('reason');
+    expect(
+      lookupResponseSchema.parse({ data: { ...riderData, reason: 'something_new' } }).reason,
+    ).toBe('something_new');
+  });
+
+  it('still parses a lookup whose reason is a number, with the reason absent', () => {
+    const lookupResult = lookupResponseSchema.parse({ data: { ...riderData, reason: 5 } });
+
+    expect(lookupResult.riderName).toBe('Sample Rider');
+    expect(lookupResult).not.toHaveProperty('reason');
+  });
+});
+
+describe('activateResponseSchema club cluster', () => {
+  const activation = { scanner_uuid: 'uuid-1', authentication_token: 'token-1' };
+
+  it('reads the cluster name into clubName and ignores clubs', () => {
+    expect(
+      activateResponseSchema.parse({
+        data: {
+          ...activation,
+          club_cluster: { id: 3, name: CLUB_NAME },
+          clubs: [{ id: 4, name: 'Other' }],
+        },
+      }),
+    ).toEqual({ scannerUuid: 'uuid-1', authenticationToken: 'token-1', clubName: CLUB_NAME });
+  });
+
+  it.each([
+    ['a missing cluster', undefined],
+    ['a null cluster', null],
+    ['a string cluster', 'Sample Club'],
+    ['a cluster without a name', { id: 3 }],
+    ['a cluster with a numeric name', { id: 3, name: 42 }],
+    ['an array cluster', []],
+  ])('never fails the activation on %s', (_description, clubCluster) => {
+    expect(
+      activateResponseSchema.parse({ data: { ...activation, club_cluster: clubCluster } }),
+    ).toEqual({ scannerUuid: 'uuid-1', authenticationToken: 'token-1' });
+  });
+
+  it('ignores the old club_name', () => {
+    expect(
+      activateResponseSchema.parse({ data: { ...activation, club_name: 'Old' } }),
+    ).not.toHaveProperty('clubName');
   });
 });

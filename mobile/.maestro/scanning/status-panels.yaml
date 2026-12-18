@@ -51,6 +51,7 @@ tags:
     text: 'Expired'
 - assertVisible: 'Barnaby Fernsworth'
 - assertVisible: 'Demo Valley Riders'
+- assertVisible: 'Tag expired'
 - assertVisible:
     id: 'scan-result-emergency-contact'
 - assertNotVisible:
@@ -73,6 +74,67 @@ tags:
 - takeScreenshot: scanning-result-revoked-light
 - runFlow: subflows/dismiss-result.yaml
 
+# Reason lines: tag_status drives the screen, the reason only the wording. Each shows the rider and ICE.
+# Not valid yet (an Expired screen).
+- runFlow:
+    file: subflows/scan-payload.yaml
+    env:
+      PAYLOAD: 'not_yet_valid'
+- assertVisible:
+    id: 'scan-result-status'
+    text: 'Expired'
+- assertVisible: 'Lavinia Thistlewood'
+- assertVisible: 'Not valid yet'
+- assertVisible:
+    id: 'scan-result-emergency-contact'
+- takeScreenshot: scanning-result-not-yet-valid-light
+- runFlow: subflows/dismiss-result.yaml
+
+# Subscription not active (a Revoked screen).
+- runFlow:
+    file: subflows/scan-payload.yaml
+    env:
+      PAYLOAD: 'rider_inactive'
+- assertVisible:
+    id: 'scan-result-status'
+    text: 'Revoked'
+- assertVisible: 'Octavia Wrenfield'
+- assertVisible: 'Subscription not active'
+- assertVisible:
+    id: 'scan-result-emergency-contact'
+- takeScreenshot: scanning-result-rider-inactive-light
+- runFlow: subflows/dismiss-result.yaml
+
+# Rider cancelled (a Revoked screen).
+- runFlow:
+    file: subflows/scan-payload.yaml
+    env:
+      PAYLOAD: 'rider_cancelled'
+- assertVisible:
+    id: 'scan-result-status'
+    text: 'Revoked'
+- assertVisible: 'Ambrose Heatherley'
+- assertVisible: 'Rider cancelled'
+- assertVisible:
+    id: 'scan-result-emergency-contact'
+- takeScreenshot: scanning-result-rider-cancelled-light
+- runFlow: subflows/dismiss-result.yaml
+
+# Tag damaged (a Revoked screen).
+- runFlow:
+    file: subflows/scan-payload.yaml
+    env:
+      PAYLOAD: 'tag_damaged'
+- assertVisible:
+    id: 'scan-result-status'
+    text: 'Revoked'
+- assertVisible: 'Philippa Dunmore'
+- assertVisible: 'Tag damaged\. Ask the club\.'
+- assertVisible:
+    id: 'scan-result-emergency-contact'
+- takeScreenshot: scanning-result-tag-damaged-light
+- runFlow: subflows/dismiss-result.yaml
+
 # Cancelled (unrecognised backend status): Unable to verify, fails safe, no personal data.
 - runFlow:
     file: subflows/scan-payload.yaml
@@ -89,15 +151,15 @@ tags:
 - takeScreenshot: scanning-result-unable-unrecognised-light
 - runFlow: subflows/dismiss-result.yaml
 
-# Other club: the lookup 404s, so Unable to verify (unknown tag), no personal data.
+# Other club: the lookup 404s, so Invalid QR "Tag not found", no personal data.
 - runFlow:
     file: subflows/scan-payload.yaml
     env:
       PAYLOAD: 'other_club'
 - assertVisible:
     id: 'scan-result-status'
-    text: 'Unable to verify'
-- assertVisible: 'Tag not recognised'
+    text: 'Invalid QR'
+- assertVisible: 'Tag not found'
 - runFlow: subflows/assert-no-personal-data.yaml
 # Online lookup: no Offline badge.
 - assertNotVisible:
@@ -105,15 +167,15 @@ tags:
 - takeScreenshot: scanning-result-unable-other-club-light
 - runFlow: subflows/dismiss-result.yaml
 
-# Unknown tag: Unable to verify (unknown tag).
+# Unknown tag: the lookup 404s, so Invalid QR "Tag not found".
 - runFlow:
     file: subflows/scan-payload.yaml
     env:
       PAYLOAD: 'unknown'
 - assertVisible:
     id: 'scan-result-status'
-    text: 'Unable to verify'
-- assertVisible: 'Tag not recognised'
+    text: 'Invalid QR'
+- assertVisible: 'Tag not found'
 - runFlow: subflows/assert-no-personal-data.yaml
 # Online lookup: no Offline badge.
 - assertNotVisible:
@@ -121,7 +183,7 @@ tags:
 - takeScreenshot: scanning-result-unable-unknown-light
 - runFlow: subflows/dismiss-result.yaml
 
-# Not a 64-hex payload: Invalid QR.
+# Not a 64-hex payload (malformed): Invalid QR with the "not a Trail Monitor Tags code" title.
 - runFlow:
     file: subflows/scan-payload.yaml
     env:
@@ -137,5 +199,5 @@ tags:
 - takeScreenshot: scanning-result-invalid-light
 - runFlow: subflows/dismiss-result.yaml
 
-# Every scan above was stored: 8 different payloads, none filtered as duplicates.
-- assertVisible: '8 scans today.*'
+# Every scan above was stored: 12 different payloads, none filtered as duplicates.
+- assertVisible: '12 scans today.*'

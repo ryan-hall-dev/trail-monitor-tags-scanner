@@ -26,8 +26,8 @@ tags:
 - extendedWaitUntil:
     visible: 'Device activated'
     timeout: 15000
-# The activate response carries club_name, so the subtitle shows before the first roster sync.
-- assertVisible: 'Demo Valley Riders'
+# The activate response carries club_cluster.name, so the subtitle shows before the first roster sync.
+- assertVisible: 'Demo Valley Cluster'
 - assertVisible:
     id: 'first-unlock-button'
 - runFlow: _helpers/assert-no-rider-data.yaml
@@ -49,7 +49,7 @@ tags:
     visible:
       id: 'scanner-content'
     timeout: 15000
-- assertVisible: 'Demo Valley Riders'
+- assertVisible: 'Demo Valley Cluster'
 - assertVisible: 'Online'
 - assertVisible: '0 scans today.*'
 - takeScreenshot: onboarding-security-scan-tab

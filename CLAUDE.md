@@ -49,7 +49,7 @@ An iPhone (Android-ready) Expo / React Native scanner app for Trail Monitor Tags
   - Roster and history live in the SQLCipher DB. Fail fast if `PRAGMA cipher_version` is empty.
   - Settings live in the kv-store with no PII.
   - A wipe (expiry, revocation, deactivation) deletes the DB file and the key.
-- **API errors:** one mapping table in `mobile/src/api/errors.ts` (verified from backend source 2026-12-17, success shapes confirmed live in 6.1; error statuses not exercised live). Only the status is read, never the body. 401 is the only wipe; 403 is "club inactive" (no wipe). Responses are zod-validated and wrapped in `data`.
+- **API errors:** one mapping table in `mobile/src/api/errors.ts` (shapes verified from backend source 2026-12-18, dad commits df2f61c and d640414; not yet confirmed live, plan task 5.2; error statuses never exercised live). Only the status is read, never the body. 401 is the only wipe; 403 means the scanner's cluster has no active clubs (no wipe); 404 is "Tag not found". Responses are zod-validated and wrapped in `data`.
 - **Production builds** need `APPLE_TEAM_ID`, `IOS_BUILD_NUMBER` and `EXPO_PUBLIC_API_BASE_URL` in the env; `app.config.ts` throws otherwise. The device name sent on activation is the generic model name.
 - **Never send rider data, GPS or scan records to the backend.**
 

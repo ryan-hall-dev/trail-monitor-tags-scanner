@@ -14,7 +14,8 @@ export interface ActivateDeviceRequest {
 export interface DeviceActivation {
   scannerUuid: string;
   authenticationToken: string;
-  // Shown on the "Device activated" screen before the first roster download.
+  // Holds the club cluster name now (the field name predates clusters). Shown on the "Device
+  // activated" screen before the first roster download.
   clubName?: string;
 }
 
@@ -33,6 +34,8 @@ export interface TagLookupResult {
   // Raw backend status. 'valid' | 'expired' | 'revoked' are known; anything else (e.g.
   // 'cancelled') is kept so the scan layer can map it to Unable to verify.
   tagStatus: string;
+  // Free text from the backend (e.g. 'rider_inactive'); the scan layer matches it against known reasons.
+  reason?: string;
   riderName: string;
   clubName: string;
   emergencyContact?: EmergencyContact;
@@ -41,6 +44,7 @@ export interface TagLookupResult {
 export interface RosterDownload {
   // ISO 8601 instant (meta.valid_until, with offset) after which the roster and its personal data must not be used.
   validUntil: string;
+  // The club cluster name (meta.club_cluster.name); the field name predates clusters.
   clubName: string;
   entries: RosterEntry[];
 }

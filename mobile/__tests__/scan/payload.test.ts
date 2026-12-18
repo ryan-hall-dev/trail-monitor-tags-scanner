@@ -30,3 +30,24 @@ describe('normalizeQrPayload', () => {
     expect(normalizeQrPayload(rawPayload)).toBeNull();
   });
 });
+
+// The backend validates qr_id as 64 hex characters, case-insensitive (lookup 422 otherwise). The app
+// must accept exactly the same set, so a 422 invalid_qr can never be reached from a scan.
+describe('normalizeQrPayload matches the backend 64-hex rule', () => {
+  const BACKEND_QR_ID_PATTERN = /^[0-9a-f]{64}$/i;
+
+  it.each([
+    LOWERCASE_QR_ID,
+    LOWERCASE_QR_ID.toUpperCase(),
+    '0A11cE00'.repeat(8),
+    'f'.repeat(64),
+    '0'.repeat(64),
+    'g'.repeat(64),
+    'f'.repeat(63),
+    'f'.repeat(65),
+    `${'f'.repeat(63)}-`,
+    '',
+  ])('accepts the same inputs as the backend: %s', (rawPayload) => {
+    expect(normalizeQrPayload(rawPayload) !== null).toBe(BACKEND_QR_ID_PATTERN.test(rawPayload));
+  });
+});

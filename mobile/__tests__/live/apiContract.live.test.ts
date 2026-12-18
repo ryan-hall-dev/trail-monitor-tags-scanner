@@ -1,7 +1,7 @@
-// Live API contract check (plan task 6.1). Runs ONLY through `npm run test:live` (jest.live.config.js);
+// Live API contract check (plan task 6.1; updated for the club cluster and scan reasons). Runs ONLY through `npm run test:live` (jest.live.config.js);
 // the default `npm test` / `npm run check` ignore __tests__/live/.
 //
-// Expects the wire shapes verified from the backend source on 2026-12-17 (everything wrapped in
+// Expects the wire shapes verified from the backend source on 2026-12-17, and 2026-12-18 for the club cluster and reasons (everything wrapped in
 // `data`; roster `meta.valid_until` is ISO 8601 with an offset): the real HttpApiClient and its zod
 // schemas do the parsing, so a mismatch shows up here as DIFFERS with the field paths.
 //
@@ -231,7 +231,7 @@ describe('live API contract (task 6.1)', () => {
           platform: 'ios',
         });
         credentials = { authenticationToken: deviceActivation.authenticationToken };
-        return [`club name in activation response: ${deviceActivation.clubName ? 'yes' : 'NO'}`];
+        return [`cluster name in activation response: ${deviceActivation.clubName ? 'yes' : 'NO'}`];
       }),
     );
 
@@ -248,9 +248,10 @@ describe('live API contract (task 6.1)', () => {
           );
           return [
             `entries: ${rosterDownload.entries.length}`,
-            `club name in meta: ${rosterDownload.clubName ? 'yes' : 'NO'}`,
+            `cluster name in meta: ${rosterDownload.clubName ? 'yes' : 'NO'}`,
             `valid_until parses as a date: ${Number.isNaN(Date.parse(rosterDownload.validUntil)) ? 'NO' : 'yes'}`,
             `test tag hash found in roster: ${containsTestTag ? 'yes' : 'NO'}`,
+            `rows with a reason: ${rosterDownload.entries.filter((rosterEntry) => rosterEntry.reason !== undefined).length} of ${rosterDownload.entries.length}`,
           ];
         }),
         await runStep('lookup', API_PATHS.lookup, async () => {
@@ -263,6 +264,7 @@ describe('live API contract (task 6.1)', () => {
             : 'unrecognised (maps to Unable to verify)';
           return [
             `tag_status: ${tagStatus}`,
+            `reason present: ${tagLookupResult.reason === undefined ? 'no' : 'yes'}`,
             `emergency contact present: ${tagLookupResult.emergencyContact ? 'yes' : 'no'}`,
           ];
         }),

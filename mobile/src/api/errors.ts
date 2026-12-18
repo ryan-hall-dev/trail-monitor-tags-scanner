@@ -1,9 +1,9 @@
 // Typed API errors and the ONE table that maps HTTP failures onto them (CLAUDE.md "API errors";
 // plan Decisions "Error mapping"). Callers branch on the error class:
 // - NetworkError / ContractError: fall back to the offline roster.
-// - TagNotFoundError: Unable to verify (unknown tag), no fallback.
+// - TagNotFoundError: unknown tag (Invalid QR "Tag not found"), no fallback.
 // - DeviceRevokedError: the only error that leads to a device wipe.
-// - ClubInactiveError: the club is switched off on the platform; never wipes, never uses the roster.
+// - ClubInactiveError: the scanner's cluster has no active clubs; never wipes, never uses the roster.
 // - ActivationCode*Error: shown on the activation screen; they never wipe.
 // Messages never quote request or response content (they could hold personal data).
 
@@ -44,7 +44,7 @@ export class DeviceRevokedError extends ApiError {
   }
 }
 
-// The device's club is not active (middleware 403). The device itself is still authorised, so this
+// The scanner's club cluster has no active clubs (middleware 403). The device itself is still authorised, so this
 // never wipes.
 export class ClubInactiveError extends ApiError {
   readonly code = 'CLUB_INACTIVE';
@@ -52,16 +52,16 @@ export class ClubInactiveError extends ApiError {
     readonly endpointName: ApiEndpointName,
     readonly httpStatus: number,
   ) {
-    super(`The club is not active (${endpointName}, HTTP ${httpStatus}).`);
+    super(`The cluster has no active clubs (${endpointName}, HTTP ${httpStatus}).`);
     this.name = 'ClubInactiveError';
   }
 }
 
-// The tag is unknown to this device's club (also used for other clubs' tags): Unable to verify.
+// The tag is unknown to this device's cluster (also used for other clusters' tags).
 export class TagNotFoundError extends ApiError {
   readonly code = 'TAG_NOT_FOUND';
   constructor(readonly httpStatus: number) {
-    super(`The tag was not found for this club (HTTP ${httpStatus}).`);
+    super(`The tag was not found for this cluster (HTTP ${httpStatus}).`);
     this.name = 'TagNotFoundError';
   }
 }
@@ -115,13 +115,13 @@ export class RequestCancelledError extends ApiError {
 }
 
 // ---------------------------------------------------------------------------------------------
-// The mapping table. Verified from the backend source on 2026-12-17; the live run (plan task 6.1)
+// The mapping table. Verified from the backend source on 2026-12-18; the live run (plan task 5.2)
 // still has to confirm it against the deployed platform.
 // - activate: only 422 (bad format, unknown, used, revoked or expired code: one identical body, so
 //   the app cannot tell the causes apart) and 429 (throttle). A 404 means a wrong URL.
 // - lookup / roster (scanner middleware): 401 = missing/unknown token or revoked device; 403 = the
-//   club is inactive (not a revoked device). A revoked TAG is a 200 with tag_status 'revoked'.
-// - lookup 404 = unknown tag or another club's tag (indistinguishable).
+//   cluster has no active clubs (not a revoked device). A revoked TAG is a 200 with tag_status 'revoked'.
+// - lookup 404 = unknown tag or another cluster's tag (indistinguishable).
 // - 429 anywhere else, 5xx and 408 = temporary failure (offline fallback / retry later).
 // - Anything else is an unexpected status (ContractError).
 // ---------------------------------------------------------------------------------------------

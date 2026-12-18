@@ -176,7 +176,11 @@ describe('redirectSystemPath in demo mode', () => {
     it.each([
       ['valid_no_contact', findDemoTagFixture('valid_without_emergency_contact').qrText],
       ['expired', findDemoTagFixture('expired').qrText],
+      ['not_yet_valid', findDemoTagFixture('not_yet_valid').qrText],
       ['revoked', findDemoTagFixture('revoked').qrText],
+      ['rider_inactive', findDemoTagFixture('rider_inactive').qrText],
+      ['rider_cancelled', findDemoTagFixture('rider_cancelled').qrText],
+      ['tag_damaged', findDemoTagFixture('tag_damaged').qrText],
       ['cancelled', findDemoTagFixture('unrecognised_status_cancelled').qrText],
       ['other_club', findDemoTagFixture('other_club').qrText],
       ['unknown', DEMO_UNREGISTERED_QR_TEXT],

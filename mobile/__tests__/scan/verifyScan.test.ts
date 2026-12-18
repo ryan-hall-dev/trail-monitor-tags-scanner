@@ -7,7 +7,7 @@ import {
   RequestCancelledError,
   TagNotFoundError,
 } from '../../src/api/errors';
-import type { RosterEntry, ScanResult } from '../../src/domain/types';
+import type { RosterEntry, ScanResult, TagReason } from '../../src/domain/types';
 import { logger } from '../../src/logging/logger';
 import { sha256Hex } from '../../src/scan/hash';
 import {
@@ -63,6 +63,16 @@ function lookupFailsWith(error: Error): LookupTagImplementation {
   };
 }
 
+const REASON_CASES: readonly (readonly ['expired' | 'revoked', TagReason])[] = [
+  ['expired', 'expired'],
+  ['expired', 'not_yet_valid'],
+  ['revoked', 'rider_inactive'],
+  ['revoked', 'rider_cancelled'],
+  ['revoked', 'tag_revoked'],
+  ['revoked', 'tag_damaged'],
+];
+const UNKNOWN_WIRE_REASON = 'brand_new_backend_reason';
+
 const FALLBACK_ERRORS: readonly (readonly [string, () => Error])[] = [
   ['NetworkError (timeout)', () => new NetworkError('lookup', 'timeout')],
   ['NetworkError (server error)', () => new NetworkError('lookup', 'server_error')],
@@ -94,9 +104,10 @@ async function storeRoster(
   );
 }
 
-function rosterRider(tagStatus: string): Omit<RosterEntry, 'qrIdHash'> {
+function rosterRider(tagStatus: string, reason?: string): Omit<RosterEntry, 'qrIdHash'> {
   return {
     tagStatus,
+    ...(reason === undefined ? {} : { reason }),
     riderName: RIDER_NAME,
     clubName: CLUB_NAME,
     emergencyContact: EMERGENCY_CONTACT,
@@ -112,7 +123,13 @@ function expectNoPersonalData(scanResult: Omit<ScanResult, 'qrId' | 'scannedAt'>
 }
 
 async function expectStoredSnapshotMatches(historyId: string, scanResult: ScanResult) {
-  const { previouslyScannedAt: _previouslyScannedAt, ...snapshotFields } = scanResult;
+  // History keeps neither the previous-scan time nor the reason/cause (result-panel only).
+  const {
+    previouslyScannedAt: _previouslyScannedAt,
+    tagReason: _tagReason,
+    invalidQrCause: _invalidQrCause,
+    ...snapshotFields
+  } = scanResult;
   expect(await getById(historyId)).toEqual({ id: historyId, ...snapshotFields });
 }
 
@@ -140,6 +157,7 @@ describe('verifyScan', () => {
       expect(apiClient.lookupTag).not.toHaveBeenCalled();
       expect(scanResult).toEqual({
         status: 'invalid_qr',
+        invalidQrCause: 'not_a_tmt_code',
         qrId: INVALID_QR_HISTORY_QR_ID,
         scannedAt: SCAN_TIME.toISOString(),
       });
@@ -223,7 +241,61 @@ describe('verifyScan', () => {
       },
     );
 
-    it('maps an unknown or other-club tag to Unable to verify (unknown tag) without falling back', async () => {
+    it.each(REASON_CASES)('maps %s with reason %s to tagReason', async (tagStatus, reason) => {
+      const { historyId, scanResult } = await runVerifyScan(
+        createStubApiClient(lookupAnswers(tagStatus, { reason })),
+      );
+
+      expect(scanResult).toEqual({
+        status: tagStatus,
+        tagReason: reason,
+        source: 'online',
+        qrId: SCANNED_QR_ID,
+        riderName: RIDER_NAME,
+        clubName: CLUB_NAME,
+        emergencyContact: EMERGENCY_CONTACT,
+        scannedAt: SCAN_TIME.toISOString(),
+      });
+      await expectStoredSnapshotMatches(historyId, scanResult);
+    });
+
+    it.each(['expired', 'revoked'] as const)(
+      'keeps the %s status and drops an unknown reason (generic line)',
+      async (tagStatus) => {
+        const { scanResult } = await runVerifyScan(
+          createStubApiClient(lookupAnswers(tagStatus, { reason: UNKNOWN_WIRE_REASON })),
+        );
+
+        expect(scanResult.status).toBe(tagStatus);
+        expect(scanResult).not.toHaveProperty('tagReason');
+        expect(scanResult.riderName).toBe(RIDER_NAME);
+      },
+    );
+
+    it('lets tag_status drive the status when the reason disagrees with it', async () => {
+      const { scanResult } = await runVerifyScan(
+        createStubApiClient(lookupAnswers('valid', { reason: 'tag_revoked' })),
+      );
+
+      expect(scanResult.status).toBe('valid');
+      expect(scanResult).not.toHaveProperty('tagReason');
+    });
+
+    it('fails safe on an unknown tag_status even when the reason is known', async () => {
+      const { scanResult } = await runVerifyScan(
+        createStubApiClient(lookupAnswers('cancelled', { reason: 'tag_revoked' })),
+      );
+
+      expect(scanResult).toEqual({
+        status: 'unable_to_verify',
+        reason: 'unrecognised_status',
+        source: 'online',
+        qrId: SCANNED_QR_ID,
+        scannedAt: SCAN_TIME.toISOString(),
+      });
+    });
+
+    it('maps a 404 tag_not_found to Invalid QR (tag not found), never reading the roster', async () => {
       // The roster holds the tag: a fallback would wrongly show the rider.
       await storeRoster([rosterRider('valid')]);
 
@@ -232,13 +304,14 @@ describe('verifyScan', () => {
       );
 
       expect(scanResult).toEqual({
-        status: 'unable_to_verify',
-        reason: 'unknown_tag',
-        source: 'online',
-        qrId: SCANNED_QR_ID,
+        status: 'invalid_qr',
+        invalidQrCause: 'tag_not_found',
+        qrId: INVALID_QR_HISTORY_QR_ID,
         scannedAt: SCAN_TIME.toISOString(),
       });
+      expectNoPersonalData(scanResult);
       await expectStoredSnapshotMatches(historyId, scanResult);
+      expect(await getById(historyId)).toMatchObject({ qrId: '', status: 'invalid_qr' });
     });
   });
 
@@ -322,6 +395,38 @@ describe('verifyScan', () => {
       },
     );
 
+    it.each(REASON_CASES)(
+      'maps a roster %s row with reason %s to tagReason',
+      async (tagStatus, reason) => {
+        await storeRoster([rosterRider(tagStatus, reason)]);
+
+        const { historyId, scanResult } = await runVerifyScan(failingApiClient());
+
+        expect(scanResult).toEqual({
+          status: tagStatus,
+          tagReason: reason,
+          source: 'offline',
+          qrId: SCANNED_QR_ID,
+          riderName: RIDER_NAME,
+          clubName: CLUB_NAME,
+          emergencyContact: EMERGENCY_CONTACT,
+          membershipValidUntil: MEMBERSHIP_VALID_UNTIL,
+          rosterSyncedAt: ROSTER_SYNCED_AT,
+          scannedAt: SCAN_TIME.toISOString(),
+        });
+        await expectStoredSnapshotMatches(historyId, scanResult);
+      },
+    );
+
+    it('keeps the status and drops an unknown roster reason', async () => {
+      await storeRoster([rosterRider('revoked', UNKNOWN_WIRE_REASON)]);
+
+      const { scanResult } = await runVerifyScan(failingApiClient());
+
+      expect(scanResult.status).toBe('revoked');
+      expect(scanResult).not.toHaveProperty('tagReason');
+    });
+
     it('maps an unrecognised roster status to Unable to verify with no personal data', async () => {
       await storeRoster([rosterRider('cancelled')]);
 
@@ -401,9 +506,10 @@ describe('verifyScan', () => {
 
     it('counts earlier Unable to verify scans of the same tag', async () => {
       const firstScanTime = new Date(SCAN_TIME.getTime() - 5_000);
-      await runVerifyScan(createStubApiClient(lookupFailsWith(new TagNotFoundError(404))), {
-        now: () => firstScanTime,
-      });
+      await runVerifyScan(
+        createStubApiClient(lookupFailsWith(new ClubInactiveError('lookup', 403))),
+        { now: () => firstScanTime },
+      );
 
       const { scanResult } = await runVerifyScan(createStubApiClient(lookupAnswers('valid')));
 
@@ -491,6 +597,32 @@ describe('verifyScan', () => {
         EMERGENCY_CONTACT.phone,
       ]) {
         expect(loggedText).not.toContain(personalValue);
+      }
+    });
+
+    it('logs only constant codes, never the wire reason text', async () => {
+      const infoSpy = jest.spyOn(logger, 'info');
+      const warnSpy = jest.spyOn(logger, 'warn');
+      await storeRoster([rosterRider('revoked', UNKNOWN_WIRE_REASON)]);
+
+      await runVerifyScan(
+        createStubApiClient(lookupAnswers('revoked', { reason: UNKNOWN_WIRE_REASON })),
+      );
+      await runVerifyScan(
+        createStubApiClient(lookupAnswers('cancelled', { reason: UNKNOWN_WIRE_REASON })),
+      );
+      await runVerifyScan(
+        createStubApiClient(lookupFailsWith(new NetworkError('lookup', 'timeout'))),
+      );
+      for (const [, tagReason] of REASON_CASES) {
+        await runVerifyScan(createStubApiClient(lookupAnswers('revoked', { reason: tagReason })));
+      }
+
+      const loggedText = JSON.stringify([...infoSpy.mock.calls, ...warnSpy.mock.calls]);
+      expect(loggedText).toContain('scan.verified');
+      expect(loggedText).not.toContain(UNKNOWN_WIRE_REASON);
+      for (const [, tagReason] of REASON_CASES) {
+        expect(loggedText).not.toContain(tagReason);
       }
     });
   });

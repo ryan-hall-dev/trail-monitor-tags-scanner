@@ -8,7 +8,7 @@ appId: com.trailmonitortags.scanner.demo
     timeout: 10000
 - assertVisible: 'Trail Monitor Tags is locked'
 - assertVisible: 'Use Face ID or your device passcode to continue.'
-- assertNotVisible: '.*Demo Valley Riders.*'
+- assertNotVisible: '.*Demo Valley Cluster.*'
 - assertNotVisible:
     id: 'scanner-content'
 - assertNotVisible: '.*scans? today.*'

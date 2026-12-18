@@ -82,7 +82,7 @@ function RegistrationSection() {
     <SettingsSection title="Registration">
       <InfoRow
         leadingIconName="people-outline"
-        label="Registered club"
+        label="Club cluster"
         value={clubName ?? 'Not synced yet'}
       />
       <InfoRow

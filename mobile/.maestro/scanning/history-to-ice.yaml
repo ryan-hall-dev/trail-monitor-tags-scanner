@@ -53,7 +53,7 @@ tags:
     timeout: 6000
 - assertVisible: '1 scan today.*'
 
-# 2. A few more scans for the history: Expired (contact), Unable to verify, Invalid QR.
+# 2. A few more scans for the history: Expired (contact), Invalid QR (unknown tag), Invalid QR (malformed).
 - runFlow:
     file: subflows/scan-payload.yaml
     env:
@@ -80,26 +80,24 @@ tags:
 - assertVisible: 'Today, this device'
 - assertVisible:
     id: 'history-stats'
-# Valid, Expired and Unknown are three different tags, but only Valid/Expired name a rider.
+# Valid, Expired and Unknown are three different tags, but only Valid/Expired name a rider. The
+# online unknown tag (404) is now Invalid QR "Tag not found", so Unable to verify stays 0.
 - assertVisible: '4 scans today, 2 unique riders'
 - assertVisible: 'Valid, 1'
 - assertVisible: 'Expired, 1'
 - assertVisible: 'Revoked, 0'
-- assertVisible: 'Unable to verify, 1'
-- assertVisible: 'Invalid QR, 1'
+- assertVisible: 'Unable to verify, 0'
+- assertVisible: 'Invalid QR, 2'
 - assertVisible: 'Recent scans'
 # Row labels are "HH:mm, <Status>, <rider or reason>[, <club>][, <source>]".
+# The unknown tag (404) and the malformed payload both read "Invalid QR, Invalid QR".
 - assertVisible:
     id: 'history-row-.*'
-    text: '\d{2}:\d{2}, Invalid QR, Not a Trail Monitor Tags tag'
-- assertVisible:
-    id: 'history-row-.*'
-    text: '\d{2}:\d{2}, Unable to verify, Unknown tag, Online'
-    below: '\d{2}:\d{2}, Invalid QR, .*'
+    text: '\d{2}:\d{2}, Invalid QR, Invalid QR.*'
 - assertVisible:
     id: 'history-row-.*'
     text: '\d{2}:\d{2}, Expired, Barnaby Fernsworth, Demo Valley Riders, Online'
-    below: '\d{2}:\d{2}, Unable to verify, .*'
+    below: '\d{2}:\d{2}, Invalid QR, Invalid QR.*'
 - assertVisible:
     id: 'history-row-.*'
     text: '\d{2}:\d{2}, Valid, Zebedee Quillfeather, Demo Valley Riders, Online'

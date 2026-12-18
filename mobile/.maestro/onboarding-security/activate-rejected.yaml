@@ -53,4 +53,4 @@ tags:
     visible:
       id: 'scanner-content'
     timeout: 15000
-- assertVisible: 'Demo Valley Riders'
+- assertVisible: 'Demo Valley Cluster'

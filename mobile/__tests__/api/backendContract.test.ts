@@ -1,6 +1,5 @@
 // Pins the app to the backend's REAL wire contract. The literal JSON below mirrors what the
-// platform's source returns (verified from backend source 2026-12-17; the live run, plan task 6.1,
-// confirmed the success shapes against the deployed platform on 2026-12-17). All names, numbers and tokens are synthetic.
+// platform's source returns (verified from source 2026-12-18; not yet confirmed live, plan task 5.2). All names, numbers and tokens are synthetic.
 import { createHash } from 'node:crypto';
 
 import {
@@ -33,7 +32,8 @@ const ACTIVATE_201_BODY = `{
     "scanner_uuid": "9d3f0c2e-6a41-4b7e-8c55-1f2a3b4c5d6e",
     "authentication_token": "${SYNTHETIC_TOKEN}",
     "token_type": "Bearer",
-    "club_name": "Sample Valley Riders"
+    "club_cluster": { "id": 1, "name": "Sample Cluster" },
+    "clubs": [{ "id": 2, "name": "Sample Valley Riders" }]
   }
 }`;
 
@@ -43,7 +43,9 @@ const LOOKUP_200_BODY = `{
     "rider_name": "Sample Rider",
     "club_name": "Sample Valley Riders",
     "ice_name": "Sample Contact",
-    "ice_phone": "+44 7700 900000"
+    "ice_phone": "+44 7700 900000",
+    "result": "valid",
+    "reason": null
   }
 }`;
 
@@ -56,6 +58,8 @@ const ROSTER_200_BODY = `{
       "club_name": "Sample Valley Riders",
       "ice_name": "Sample Contact",
       "ice_phone": "+44 7700 900000",
+      "result": "valid",
+      "reason": null,
       "valid_from": "2026-01-01",
       "valid_until": "2026-12-31"
     },
@@ -66,6 +70,8 @@ const ROSTER_200_BODY = `{
       "club_name": "Sample Valley Riders",
       "ice_name": "Another Contact",
       "ice_phone": "+44 7700 900001",
+      "result": "invalid",
+      "reason": "tag_revoked",
       "valid_from": "2026-01-01",
       "valid_until": "2026-12-31"
     },
@@ -76,12 +82,15 @@ const ROSTER_200_BODY = `{
       "club_name": "Sample Valley Riders",
       "ice_name": "Third Contact",
       "ice_phone": "+44 7700 900002",
+      "result": "invalid",
+      "reason": "not_yet_valid",
       "valid_from": "2027-03-01",
       "valid_until": "2027-12-31"
     }
   ],
   "meta": {
-    "club_name": "Sample Valley Riders",
+    "club_cluster": { "id": 1, "name": "Sample Cluster" },
+    "clubs": [{ "id": 2, "name": "Sample Valley Riders" }],
     "generated_at": "2026-12-17T10:00:00+00:00",
     "valid_until": "2026-12-18T10:00:00+00:00",
     "count": 3
@@ -97,7 +106,7 @@ const ACTIVATE_422_BODY = `{
 const THROTTLE_429_BODY = '{"message": "Too Many Attempts."}';
 const AUTH_REQUIRED_401_BODY = '{"message": "Scanner authentication required."}';
 const NOT_AUTHORIZED_401_BODY = '{"message": "Scanner is not authorized."}';
-const CLUB_INACTIVE_403_BODY = '{"message": "This club is not active."}';
+const CLUB_INACTIVE_403_BODY = '{"message": "This cluster has no active clubs."}';
 const TAG_NOT_FOUND_404_BODY = '{"message": "Tag not found."}';
 const LOOKUP_422_BODY = `{
   "message": "The qr id field format is invalid.",
@@ -105,11 +114,11 @@ const LOOKUP_422_BODY = `{
 }`;
 
 describe('success bodies parse with the real schemas', () => {
-  it('activate 201 (wrapped in data, token_type ignored, club_name kept)', () => {
+  it('activate 201 (wrapped in data, token_type and clubs ignored, cluster name kept)', () => {
     expect(activateResponseSchema.parse(JSON.parse(ACTIVATE_201_BODY))).toEqual({
       scannerUuid: '9d3f0c2e-6a41-4b7e-8c55-1f2a3b4c5d6e',
       authenticationToken: SYNTHETIC_TOKEN,
-      clubName: 'Sample Valley Riders',
+      clubName: 'Sample Cluster',
     });
   });
 
@@ -133,16 +142,22 @@ describe('success bodies parse with the real schemas', () => {
     const rosterDownload = rosterResponseSchema.parse(JSON.parse(ROSTER_200_BODY));
 
     expect(rosterDownload.validUntil).toBe('2026-12-18T10:00:00+00:00');
-    expect(rosterDownload.clubName).toBe('Sample Valley Riders');
+    expect(rosterDownload.clubName).toBe('Sample Cluster');
+    expect(rosterDownload.entries.map((entry) => entry.reason)).toEqual([
+      undefined,
+      'tag_revoked',
+      'not_yet_valid',
+    ]);
     expect(rosterDownload.entries.map((entry) => entry.tagStatus)).toEqual([
       'valid',
       'revoked',
       'expired',
     ]);
-    expect(Object.keys(rosterDownload.entries[0]).sort()).toEqual([
+    expect(Object.keys(rosterDownload.entries[1]).sort()).toEqual([
       'clubName',
       'emergencyContact',
       'qrIdHash',
+      'reason',
       'riderName',
       'tagStatus',
     ]);

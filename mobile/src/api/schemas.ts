@@ -1,5 +1,5 @@
 // Wire format of dad's API (docs/plans/scanner-app-discovery.md; verified from the backend source
-// on 2026-12-17, the live run of plan task 6.1 still to confirm) and the
+// on 2026-12-18; success shapes last confirmed live 2026-12-17, before the club cluster change) and the
 // mapping from snake_case wire JSON to the app's camelCase types. Every response is parsed here;
 // a mismatch becomes a ContractError in the client.
 import { z } from 'zod';
@@ -51,21 +51,27 @@ export function buildLookupRequestWireBody(request: TagLookupRequest): LookupReq
 const nonEmptyTextSchema = z.string().trim().min(1);
 const SHA256_HEX_PATTERN = /^[0-9a-f]{64}$/i;
 
-// 201 { data: { scanner_uuid, authentication_token, token_type: "Bearer", club_name } }. token_type is
-// ignored (the app always sends "Bearer"). The activation code is already spent when this parses, so
-// the club name (display only) is tolerated missing instead of failing the activation.
+// 201 { data: { scanner_uuid, authentication_token, token_type: "Bearer", club_cluster: {id, name},
+// clubs: [...] } }. token_type and clubs are ignored. The activation code is already spent when this
+// parses, so the cluster (display only) is tolerated missing, null or malformed instead of failing
+// the activation. The cluster name goes into `clubName` (the field name predates clusters).
+const activationClusterSchema = z
+  .object({ name: z.string().trim().min(1) })
+  .nullish()
+  .catch(undefined);
+
 export const activateResponseSchema = z
   .object({
     data: z.object({
       scanner_uuid: nonEmptyTextSchema,
       authentication_token: nonEmptyTextSchema,
-      club_name: z.string().trim().nullish(),
+      club_cluster: activationClusterSchema,
     }),
   })
   .transform(({ data }): DeviceActivation => ({
     scannerUuid: data.scanner_uuid,
     authenticationToken: data.authentication_token,
-    ...(data.club_name ? { clubName: data.club_name } : {}),
+    ...(data.club_cluster ? { clubName: data.club_cluster.name } : {}),
   }));
 
 // The backend columns are NOT NULL (verified from source), but a null, missing or blank ICE field is
@@ -82,11 +88,15 @@ function toEmergencyContact(iceName: string, icePhone: string): EmergencyContact
 }
 
 const riderWireFields = {
-  // Kept as free text: unrecognised statuses (e.g. 'cancelled') must reach the scan layer, which
+  // Kept as free text: unrecognised statuses must reach the scan layer, which
   // maps them to Unable to verify instead of failing the whole response.
   tag_status: nonEmptyTextSchema,
   rider_name: nonEmptyTextSchema,
   club_name: nonEmptyTextSchema,
+  // Free text, never validated against a list: an unknown or odd-typed reason must not drop a row
+  // or fail a lookup (.catch turns a non-string into absent).
+  // `result` (also sent by the backend) is not parsed; tag_status drives the screen.
+  reason: z.string().nullish().catch(undefined),
   ice_name: optionalIceTextSchema,
   ice_phone: optionalIceTextSchema,
 };
@@ -99,6 +109,7 @@ export const lookupResponseSchema = z
     const emergencyContact = toEmergencyContact(data.ice_name, data.ice_phone);
     return {
       tagStatus: data.tag_status,
+      ...(typeof data.reason === 'string' ? { reason: data.reason } : {}),
       riderName: data.rider_name,
       clubName: data.club_name,
       ...(emergencyContact === undefined ? {} : { emergencyContact }),
@@ -122,6 +133,7 @@ const rosterRiderSchema = z
       riderName: rider.rider_name,
       clubName: rider.club_name,
       tagStatus: rider.tag_status,
+      ...(typeof rider.reason === 'string' ? { reason: rider.reason } : {}),
       ...(emergencyContact === undefined ? {} : { emergencyContact }),
     };
   });
@@ -135,12 +147,14 @@ const rosterRiderSchema = z
 //
 // meta.valid_until is ISO 8601 with an offset (e.g. "2026-12-18T10:00:00+00:00", now + 24 h). A
 // value without a zone is rejected on purpose rather than guessed as UTC or local time: a wrong
-// guess would keep an expired roster in use. meta.generated_at and meta.count are ignored.
+// guess would keep an expired roster in use. meta.club_cluster.name is required (the app has no other
+// source for the header name; the old meta.club_name is not accepted). meta.clubs, generated_at and
+// count are ignored.
 export const rosterResponseSchema = z
   .object({
     data: z.array(z.unknown()),
     meta: z.object({
-      club_name: nonEmptyTextSchema,
+      club_cluster: z.object({ name: nonEmptyTextSchema }),
       valid_until: z.iso.datetime({ offset: true }),
     }),
   })
@@ -162,7 +176,7 @@ export const rosterResponseSchema = z
     if (droppedRiderCount > 0) {
       logger.warn('api.roster_invalid_rows_dropped', { droppedRiderCount });
     }
-    return { validUntil: wire.meta.valid_until, clubName: wire.meta.club_name, entries };
+    return { validUntil: wire.meta.valid_until, clubName: wire.meta.club_cluster.name, entries };
   });
 
 // The envelope accepts unknown rows (validated per row), so the rider type comes from the row schema.

@@ -52,7 +52,7 @@ export function describeSyncError(lastErrorKind: string | undefined): string {
     case 'NetworkError':
       return 'Couldn’t reach Trail Monitor Tags. Check the connection and try again.';
     case 'ClubInactiveError':
-      return 'This club isn’t active. Ask your platform admin.';
+      return 'This scanner has no active clubs. Ask your platform admin.';
     case 'ContractError':
       return 'The server sent an unexpected reply. Try again later.';
     default:

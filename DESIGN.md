@@ -102,12 +102,23 @@ Tabs: **Scan**, **History**, **Settings** (Q16; mockup label "Scanner" becomes *
 Club name, online/offline, last sync, scan frame, torch, manual sync, today's count. Camera fills the area under the header; frame corners use `scannerFrame`; the "Checking tag…" / failure status box sits on a solid `headerBackground` box with `onHeader` text (not a camera scrim), so it stays readable in sunlight; torch is a 44pt+ round button bottom-right of the camera; today's count is a stat card under the camera. Camera permission denied: explanation plus **Open Settings** button. No camera (Simulator): clean placeholder.
 
 ### Result panel (full-screen over the Scan tab)
-Layout top to bottom: header, large StatusBadge, status label in `resultTitle` (fg colour), rider name + club (valid/expired/revoked only), one detail line (membership/expiry/reason), offline badge, **Emergency details** secondary button, **Scan next** primary button.
+Layout top to bottom: header, large StatusBadge, status label in `resultTitle` (fg colour), rider name + club (valid/expired/revoked only), one detail line (membership date on Valid; the reason line on Expired/Revoked), offline badge, **Emergency details** secondary button, **Scan next** primary button.
 - **Valid**: auto-resets after 3 s with a visible countdown bar and "Resuming in 3s"; opening ICE pauses it. With a screen reader on (VoiceOver/TalkBack), Valid never auto-resets: the countdown is replaced by "Tap Scan next to continue." and the panel waits for **Scan next**. Previously scanned today shows a notice line.
 - **Expired / Revoked / Unable to verify / Invalid QR**: stay until dismissed with **Scan next**.
 - **ICE button**: shown on valid/expired/revoked only when an emergency contact exists; otherwise hidden. Never shown on unable_to_verify or invalid_qr.
-- **Never show personal data** (name, club details, phone) on unable_to_verify or invalid_qr; show only the reason (e.g. "Offline roster expired", "This code is not a Trail Monitor Tags tag", or **"Club not active"** with "This club isn’t active. Ask your platform admin." when the platform answers 403; the device is not wiped and no offline fallback is used).
-- **Offline results** show an Offline badge (`cloud-offline-outline` icon + text) under the detail line: "Verified offline · synced HH:mm" on Valid/Expired/Revoked. An offline **Unable to verify** also shows the Offline badge, but with the roster sync time only ("Synced HH:mm"; just "Offline" when unknown), since nothing was verified. An offline unknown tag reads **"Not on the offline roster"** ("This tag may have been added since the last sync. Reconnect and sync to check again.") with **Sync now**, softer than the online "Tag not recognised".
+- **Never show personal data** (name, club details, phone) on unable_to_verify or invalid_qr; show only the reason (e.g. "Offline roster expired", "This code is not a Trail Monitor Tags tag", **"Tag not found"** (Invalid QR, "This tag isn’t registered with the clubs on this scanner.") when the platform answers 404, or **"No active clubs"** with "This scanner has no active clubs. Ask your platform admin." when it answers 403; the device is not wiped and no offline fallback is used).
+- **Reason lines** (Expired / Revoked, from the backend `reason`; the status picks the screen, the reason only the line; a missing or unknown reason gives the generic "Tag expired" / "Tag revoked"):
+
+  | reason | screen | line |
+  |---|---|---|
+  | `expired` | Expired | Tag expired |
+  | `not_yet_valid` | Expired | Not valid yet |
+  | `rider_inactive` | Revoked | Subscription not active |
+  | `rider_cancelled` | Revoked | Rider cancelled |
+  | `tag_revoked` | Revoked | Tag revoked |
+  | `tag_damaged` | Revoked | Tag damaged. Ask the club. |
+
+- **Offline results** show an Offline badge (`cloud-offline-outline` icon + text) under the detail line: "Verified offline · synced HH:mm" on Valid/Expired/Revoked. An offline **Unable to verify** also shows the Offline badge, but with the roster sync time only ("Synced HH:mm"; just "Offline" when unknown), since nothing was verified. An offline unknown tag reads **"Not on the offline roster"** ("This tag may have been added since the last sync. Reconnect and sync to check again.") with **Sync now**, softer than the online "Tag not found".
 - The brand header (club name, connectivity pill) stays above the panel; the panel fills the area below it, never the status bar.
 
 ### Emergency screen

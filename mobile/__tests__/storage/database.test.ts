@@ -61,7 +61,7 @@ describe('database', () => {
       'membership_valid_until',
       'roster_synced_at',
     ]);
-    expect(await database.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: 2 });
+    expect(await database.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: 3 });
   });
 
   it('keeps the scan_history indexes and accepts the club_inactive reason after the rebuild migration', async () => {
@@ -81,6 +81,33 @@ describe('database', () => {
       );
     await expect(insertWithReason('a', 'club_inactive')).resolves.toBeDefined();
     await expect(insertWithReason('b', 'not_a_reason')).rejects.toThrow();
+  });
+
+  it('migrates a v2 database to v3: history survives, roster tables are emptied, reason column added', async () => {
+    const version2Database = await openEncryptedDatabase();
+    await replaceRoster([SAMPLE_ROSTER_ENTRY], SAMPLE_ROSTER_META);
+    await version2Database.runAsync(
+      "INSERT INTO scan_history (id, scanned_at, local_day, qr_id, status, source) VALUES ('h1', '2026-12-17T10:00:00.000Z', '2026-12-17', 'q', 'valid', 'online')",
+    );
+    // Rewind to the v2 shape (no reason column) so migration 3 runs on a populated database.
+    await version2Database.execAsync('ALTER TABLE roster_entries DROP COLUMN reason');
+    await version2Database.execAsync('PRAGMA user_version = 2');
+    await closeDatabase();
+
+    const migratedDatabase = await openEncryptedDatabase();
+
+    expect(await migratedDatabase.getFirstAsync('PRAGMA user_version')).toEqual({
+      user_version: 3,
+    });
+    expect(await migratedDatabase.getAllAsync('SELECT id FROM scan_history')).toEqual([
+      { id: 'h1' },
+    ]);
+    expect(await migratedDatabase.getAllAsync('SELECT * FROM roster_entries')).toEqual([]);
+    expect(await migratedDatabase.getAllAsync('SELECT * FROM roster_meta')).toEqual([]);
+    const rosterColumns = await migratedDatabase.getAllAsync<{ name: string }>(
+      'PRAGMA table_info(roster_entries)',
+    );
+    expect(rosterColumns.map((column) => column.name)).toContain('reason');
   });
 
   it('returns the same connection on repeated opens', async () => {

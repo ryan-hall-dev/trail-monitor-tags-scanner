@@ -10,6 +10,18 @@ export type UnableToVerifyReason =
   | 'unrecognised_status'
   | 'club_inactive';
 
+// Why the platform reported a tag as expired or revoked (lookup and roster `reason`). Optional and
+// open on the wire: an unknown reason string never changes the screen, which follows tag_status.
+export type TagReason =
+  | 'expired'
+  | 'not_yet_valid'
+  | 'rider_inactive'
+  | 'rider_cancelled'
+  | 'tag_revoked'
+  | 'tag_damaged';
+
+export type InvalidQrCause = 'not_a_tmt_code' | 'tag_not_found';
+
 export type VerificationSource = 'online' | 'offline';
 
 export interface EmergencyContact {
@@ -20,6 +32,9 @@ export interface EmergencyContact {
 export interface ScanResult {
   status: ScanStatus;
   reason?: UnableToVerifyReason;
+  tagReason?: TagReason;
+  // Only on invalid_qr; tells a malformed QR from an online 404. Not stored in history.
+  invalidQrCause?: InvalidQrCause;
   source?: VerificationSource;
   qrId: string;
   riderName?: string;
@@ -36,6 +51,7 @@ export interface RosterEntry {
   riderName: string;
   clubName: string;
   tagStatus: string;
+  reason?: string;
   emergencyContact?: EmergencyContact;
   membershipValidUntil?: string;
 }
