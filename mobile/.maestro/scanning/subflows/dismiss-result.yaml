@@ -1,9 +1,10 @@
-# Scanning helper: taps "Scan next" on the result panel and waits for the scanner to come back.
+# Scanning helper: taps "Next Scan" on the result panel and waits for the camera to come back
+# (the result closes and scanning resumes on the same camera screen, not Home).
 appId: com.trailmonitortags.scanner.demo
 ---
 - tapOn:
     id: 'scan-result-scan-next'
 - extendedWaitUntil:
     visible:
-      id: 'today-scan-count'
+      id: 'scanner-content'
     timeout: 10000

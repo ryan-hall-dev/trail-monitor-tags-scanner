@@ -24,6 +24,8 @@ tags:
     text: 'Keep screen awake'
     checked: false
 - takeScreenshot: scanning-settings-light
+# The last toggle sits under the tab bar until the list is scrolled (a tap would hit the tab).
+- scroll
 - tapOn: 'Scan sounds'
 - tapOn: 'Vibration'
 - tapOn: 'Keep screen awake'
@@ -39,6 +41,9 @@ tags:
 
 # Manual sync.
 - tapOn: 'Sync now'
+- scrollUntilVisible:
+    element: 'Roster, Synced.*'
+    direction: UP
 - extendedWaitUntil:
     visible: 'Roster, Synced \d{2}:\d{2}'
     timeout: 15000
@@ -67,11 +72,12 @@ tags:
 # unlocks, and every preference is still as set.
 - launchApp:
     stopApp: true
+# The app opens on Home.
 - extendedWaitUntil:
     visible:
-      id: 'scanner-content'
+      id: 'home-scan-button'
     timeout: 20000
-- takeScreenshot: scanning-scan-tab-dark-override
+- takeScreenshot: scanning-home-dark-override
 - tapOn: 'Settings'
 - extendedWaitUntil:
     visible: 'Sync now'

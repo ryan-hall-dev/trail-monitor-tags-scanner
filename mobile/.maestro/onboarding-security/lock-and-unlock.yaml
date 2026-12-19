@@ -1,6 +1,6 @@
 # Lock and re-auth (fake authenticator). A locked app shows only the lock screen with a retry
 # message and no personal data. A cancelled or failed prompt keeps it locked; Unlock after a
-# successful prompt returns to the Scan tab. No deep link can unlock.
+# successful prompt returns to Home. No deep link can unlock.
 appId: com.trailmonitortags.scanner.demo
 name: Security - lock and unlock
 tags:
@@ -31,7 +31,7 @@ tags:
 - tapOn: 'Unlock'
 - extendedWaitUntil:
     visible:
-      id: 'scanner-content'
+      id: 'today-scan-count'
     timeout: 10000
 - assertVisible: 'Demo Valley Cluster'
 # 2. Failed prompt (authentication_failed).
@@ -49,6 +49,6 @@ tags:
 - tapOn: 'Unlock'
 - extendedWaitUntil:
     visible:
-      id: 'scanner-content'
+      id: 'today-scan-count'
     timeout: 10000
 - assertVisible: '0 scans today.*'

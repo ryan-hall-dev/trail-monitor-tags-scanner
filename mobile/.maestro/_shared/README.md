@@ -8,7 +8,7 @@ run: `mobile/scripts/e2e/README.md`.
 | File                         | What it does                                                                                                                                                               |
 | ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `launch-clean.yaml`          | `launchApp` with `clearState` + `clearKeychain`. Fake API and fake authenticator scenarios are back to their defaults too (they live in memory). Start every flow with it. |
-| `activate-demo-device.yaml`  | Clean app → types the fake demo code `DEMO-ACTIVATE` → "Device activated" → first unlock → "Roster ready" → Start scanning → Scan tab (`scanner-content` visible). ~15 s.  |
+| `activate-demo-device.yaml`  | Clean app → types the fake demo code `DEMO-ACTIVATE` → "Device activated" → first unlock → "Roster ready" → Start scanning → Home (`today-scan-count` visible). ~15 s.     |
 | `deep-link.yaml`             | Opens `trailmonitortags-demo://${LINK}` and waits ~1 s. Pass `env: { LINK: 'debug/...' }`.                                                                                 |
 | `prime-deep-link-alert.yaml` | Not for flows. The run script runs it first, to accept iOS's one-time `Open in "TMT Demo"?` alert.                                                                         |
 
@@ -29,15 +29,15 @@ Prefix names with your folder (e.g. `scanning-valid-light`) so the two suites ne
 
 Every non-demo build rejects all of these to `/` and leaves them out of the bundle
 (`scripts/check-no-demo-in-prod.sh`). Parameters are strict: an unknown key, an unknown value, or a
-link that changes nothing is rejected to `/` (which opens the Scan tab when unlocked), and nothing
+link that changes nothing is rejected to `/` (which opens Home when unlocked), and nothing
 from it is applied.
 
-| Link                                                                                                       | Effect                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | Works when                                                                                           |
-| ---------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| `debug/scenario?revoked=1\|0&offline=1\|0&rosterValidForSeconds=<0..2592000>&latencyMs=<0..60000>&reset=1` | Fake API scenario. Any subset of the keys. `reset=1` restores the defaults first, then applies the other keys. Changes persist until reset or relaunch. Defaults: not revoked, online, roster valid 24 h, 0 ms latency. `offline=1` also shows the app as offline (Scan pill and Settings `Connection, Offline`) until `offline=0` or `reset=1`.                                                                                                                                                                                                                                                   | Any screen; stays on the current screen.                                                             |
-| `debug/authenticator?passcodeSet=1\|0&next=success\|failure\|cancel`                                       | Fake authenticator. `next` is the result of every later unlock prompt (`failure` = authentication_failed, `cancel` = user_cancel). `passcodeSet` also re-checks the passcode at once, so `passcodeSet=0` on an activated device shows "Set a device passcode".                                                                                                                                                                                                                                                                                                                                     | Any screen; stays on the current screen.                                                             |
-| `debug/lock`                                                                                               | Locks now (the same as the idle/background lock). No parameters.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | Any screen.                                                                                          |
-| `debug/scan?payload=<key or 64 hex>`                                                                       | Feeds a payload into the scan pipeline. Keys: `valid`, `valid_no_contact`, `expired`, `not_yet_valid`, `revoked`, `rider_inactive`, `rider_cancelled`, `tag_damaged`, `cancelled`, `other_club`, `unknown`, `invalid`. `not_yet_valid` is an Expired screen with the reason line `Not valid yet`; `rider_inactive`, `rider_cancelled` and `tag_damaged` are Revoked screens with `Subscription not active`, `Rider cancelled` and `Tag damaged. Ask the club.`; `expired` shows `Tag expired` and `revoked` `Tag revoked`. `cancelled` is the kept unrecognised-status fixture (Unable to verify). | Unlocked tabs only; opens the Scan tab. Rejected while locked, not activated, onboarding or revoked. |
+| Link                                                                                                       | Effect                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | Works when                                                                                                                             |
+| ---------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `debug/scenario?revoked=1\|0&offline=1\|0&rosterValidForSeconds=<0..2592000>&latencyMs=<0..60000>&reset=1` | Fake API scenario. Any subset of the keys. `reset=1` restores the defaults first, then applies the other keys. Changes persist until reset or relaunch. Defaults: not revoked, online, roster valid 24 h, 0 ms latency. `offline=1` also shows the app as offline (Scan pill and Settings `Connection, Offline`) until `offline=0` or `reset=1`.                                                                                                                                                                                                                                                   | Any screen; stays on the current screen.                                                                                               |
+| `debug/authenticator?passcodeSet=1\|0&next=success\|failure\|cancel`                                       | Fake authenticator. `next` is the result of every later unlock prompt (`failure` = authentication_failed, `cancel` = user_cancel). `passcodeSet` also re-checks the passcode at once, so `passcodeSet=0` on an activated device shows "Set a device passcode".                                                                                                                                                                                                                                                                                                                                     | Any screen; stays on the current screen.                                                                                               |
+| `debug/lock`                                                                                               | Locks now (the same as the idle/background lock). No parameters.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | Any screen.                                                                                                                            |
+| `debug/scan?payload=<key or 64 hex>`                                                                       | Feeds a payload into the scan pipeline. Keys: `valid`, `valid_no_contact`, `expired`, `not_yet_valid`, `revoked`, `rider_inactive`, `rider_cancelled`, `tag_damaged`, `cancelled`, `other_club`, `unknown`, `invalid`. `not_yet_valid` is an Expired screen with the reason line `Not valid yet`; `rider_inactive`, `rider_cancelled` and `tag_damaged` are Revoked screens with `Subscription not active`, `Rider cancelled` and `Tag damaged. Ask the club.`; `expired` shows `Tag expired` and `revoked` `Tag revoked`. `cancelled` is the kept unrecognised-status fixture (Unable to verify). | Works only on a mounted camera (`/scan`; use the `scan-payload` subflow). Rejected while locked, not activated, onboarding or revoked. |
 
 No link can unlock. There is no `debug/sync`: tap "Sync now" in Settings, or the sync pill
 (`Sync now. Synced HH:MM`) on the Scan tab.
@@ -49,8 +49,7 @@ Things to know:
   `debug/authenticator?next=failure` (or `cancel`) first. The lock screen then shows
   `Couldn’t unlock. Tap Unlock to try again.` After that, send `next=success` and tap `Unlock`.
   Verified on the Simulator.
-- **The Valid result auto-resets after 3 s.** Assert it straight after the deep link. Expired,
-  Revoked and the other statuses stay until you tap `Scan next`.
+- **Every result auto-returns to Home** (Valid after 10 s, the others after 30 s; countdown `Returning to Home in Ns`, `id: scan-result-auto-reset`). Never wait it out: assert, then tap `Next Scan` (`scan-result-scan-next`) or `Home` (`scan-result-home`), or call the `scanning/subflows` `dismiss-result` / `go-home`.
 - `revoked=1` takes effect on the next authenticated call (a sync or lookup). For example, Settings
   → `Sync now` leads to "Access revoked" (smoke `scenario-deep-link.yaml`).
 - `rosterValidForSeconds` applies to the NEXT roster download, so sync after setting it.
@@ -86,9 +85,11 @@ lacks it, `Your club’s details download in the next step.` shows instead), `id
 (`Continue anyway (online lookups only)`); camera step `id: allow-camera-button` /
 `id: camera-permission-granted` / `id: camera-permission-denied` / `id: open-settings-button`.
 
-**Tab bar:** `Scan`, `History`, `Settings` (tap by text).
+**Tab bar:** `Home`, `History`, `Settings` (tap by text). The camera is the full-screen route `/scan`, opened from Home (`id: home-scan-button`); `id: scanner-home-button` leaves it.
 
-**Scan tab**
+**Home tab:** `id: home-scan-button`, `id: today-scan-count` (label `0 scans today` / `1 scan today` / `N scans today`), header with club cluster and connectivity pill.
+
+**Camera (`/scan`)**
 
 - `id: scanner-content`. Header: `Trail Monitor Tags`, club cluster `Demo Valley Cluster`, `Online` / `Offline`
   (neither while the network state is still unknown), sync pill `Sync now. Synced HH:MM`
@@ -99,7 +100,7 @@ lacks it, `Your club’s details download in the next step.` shows instead), `id
   accessibility, so they are NOT in the hierarchy: their testIDs (e.g. `connectivity-icon-online`,
   `scan-result-status-icon-<ionicon>`, `history-row-chevron-<uuid>`) only work in Jest. Assert the
   labelled element instead.
-- `Torch`; `id: today-scan-count` (label `0 scans today` / `1 scan today` / `N scans today`).
+- `Torch`, `id: scanner-home-button`.
 - `id: scan-frame` is hidden from accessibility (decorative), so it is NOT findable. Assert
   `today-scan-count` instead.
 
@@ -111,13 +112,12 @@ lacks it, `Your club’s details download in the next step.` shows instead), `id
 - Rider name and club appear as plain text (e.g. expired fixture: `Barnaby Fernsworth`,
   `Demo Valley Riders`). Never on Unable to verify or Invalid QR (scope a club check to the panel
   with `childOf: { id: 'scan-result-panel' }`: the header above shows the device's cluster).
-- `id: scan-result-emergency-contact` (`Emergency details`), `id: scan-result-scan-next` (`Scan next`),
-  `id: scan-result-sync-now`, `id: scan-result-auto-reset` / `id: scan-result-auto-reset-bar` (Valid only),
+- `id: scan-result-emergency-contact` (`Emergency details`), `id: scan-result-scan-next` (`Next Scan`), `id: scan-result-home` (`Home`),
+  `id: scan-result-sync-now`, `id: scan-result-auto-reset` / `id: scan-result-auto-reset-bar` (every status),
   `id: scan-result-offline-badge` (label starts `Offline`: `Offline. Verified offline · synced HH:MM` on an
   offline Valid/Expired/Revoked; `Offline. Synced HH:MM` on an offline Unable to verify). Offline
   unknown tag: `Not on the offline roster` with Sync now. Online unknown tag (lookup 404): Invalid QR titled `Tag not found`;
-  a malformed payload: Invalid QR titled `This isn’t a Trail Monitor Tags code`. Expired/Revoked show a reason line under the rider. Valid countdown text `Resuming in 3s` → `2s`
-  → `1s` (with VoiceOver on, Valid does not auto-reset and shows `Tap Scan next to continue.`).
+  a malformed payload: Invalid QR titled `This isn’t a Trail Monitor Tags code`. Expired/Revoked show a reason line under the rider. Countdown text `Returning to Home in 10s` (Valid) / `30s` (others), counting down (with VoiceOver on, no auto-return and `Tap Next Scan to continue.`).
 
 **Emergency details** (`/emergency/[historyId]`): `id: emergency-title` (`Emergency details`; the
 result panel's button has the same text, so wait for this id), `id: emergency-call` (label `Call <name>`),

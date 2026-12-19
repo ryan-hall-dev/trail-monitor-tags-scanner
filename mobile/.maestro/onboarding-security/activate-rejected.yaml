@@ -16,7 +16,6 @@ tags:
 - tapOn:
     id: 'activation-code-input'
 - inputText: 'WRONG-CODE-123'
-- hideKeyboard
 - tapOn:
     id: 'activate-button'
 - extendedWaitUntil:
@@ -35,7 +34,6 @@ tags:
     id: 'activation-code-input'
 - eraseText: 30
 - inputText: 'DEMO-ACTIVATE'
-- hideKeyboard
 - tapOn:
     id: 'activate-button'
 - extendedWaitUntil:
@@ -51,6 +49,6 @@ tags:
     id: 'start-scanning-button'
 - extendedWaitUntil:
     visible:
-      id: 'scanner-content'
+      id: 'today-scan-count'
     timeout: 15000
 - assertVisible: 'Demo Valley Cluster'

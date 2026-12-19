@@ -1,0 +1,23 @@
+# Scanning helper: returns to Home from a result panel (its Home button) or from the bare camera
+# (the camera's Home button), and waits for Home. While a result shows, the camera behind it is
+# hidden from the accessibility tree, so exactly one of the two buttons is visible.
+appId: com.trailmonitortags.scanner.demo
+---
+- runFlow:
+    when:
+      visible:
+        id: 'scan-result-home'
+    commands:
+      - tapOn:
+          id: 'scan-result-home'
+- runFlow:
+    when:
+      visible:
+        id: 'scanner-home-button'
+    commands:
+      - tapOn:
+          id: 'scanner-home-button'
+- extendedWaitUntil:
+    visible:
+      id: 'home-scan-button'
+    timeout: 10000

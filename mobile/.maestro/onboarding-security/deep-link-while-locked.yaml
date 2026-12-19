@@ -63,7 +63,7 @@ tags:
 - tapOn: 'Unlock'
 - extendedWaitUntil:
     visible:
-      id: 'scanner-content'
+      id: 'today-scan-count'
     timeout: 10000
 - assertNotVisible:
     id: 'scan-result-overlay'

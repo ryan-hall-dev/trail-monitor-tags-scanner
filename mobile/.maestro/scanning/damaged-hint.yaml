@@ -1,0 +1,38 @@
+# Scanning: the damaged-tag hint ("Can't read the tag? It may be damaged. Ask the club.") after 8 s
+# on the camera with no decode (plan Scope "damaged-tag hint").
+#
+# The Xcode 27 Simulator exposes a virtual camera, so the camera is live and the 8 s hint timer
+# runs (verified 2026-12-19). A scan removes the hint; Home then Scan starts it again.
+appId: com.trailmonitortags.scanner.demo
+name: Scanning - damaged-tag hint after 8 s without a decode
+tags:
+  - scanning
+---
+- runFlow: ../_shared/launch-clean.yaml
+- runFlow: ../_shared/activate-demo-device.yaml
+- tapOn:
+    id: 'home-scan-button'
+- extendedWaitUntil:
+    visible:
+      id: 'scanner-content'
+    timeout: 10000
+# Not shown straight away.
+- assertNotVisible:
+    id: 'scan-hint'
+# Shown after the 8 s delay.
+- extendedWaitUntil:
+    visible:
+      id: 'scan-hint'
+    timeout: 15000
+- assertVisible: 'Can.t read the tag\? It may be damaged\. Ask the club\.'
+- takeScreenshot: scanning-damaged-hint
+# A scan (any decode) takes it away; the result panel replaces the camera.
+- runFlow:
+    file: subflows/scan-payload.yaml
+    env:
+      PAYLOAD: 'expired'
+- assertNotVisible:
+    id: 'scan-hint'
+- runFlow: subflows/dismiss-result.yaml
+- assertNotVisible:
+    id: 'scan-hint'

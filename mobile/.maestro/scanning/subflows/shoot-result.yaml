@@ -1,4 +1,4 @@
-# Scanning helper for the visual tour: scan PAYLOAD, screenshot the panel as SHOT, then Scan next.
+# Scanning helper for the visual tour: scan PAYLOAD, screenshot the panel as SHOT, then Next Scan.
 appId: com.trailmonitortags.scanner.demo
 ---
 - runFlow:

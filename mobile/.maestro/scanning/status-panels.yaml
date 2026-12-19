@@ -8,9 +8,20 @@ tags:
 - runFlow: ../_shared/launch-clean.yaml
 - runFlow: ../_shared/activate-demo-device.yaml
 - assertVisible: '0 scans today.*'
+- takeScreenshot: scanning-home-light
+# scan-payload opens the camera from Home on the first scan; the camera stays up between scans.
+- tapOn:
+    id: 'home-scan-button'
+- extendedWaitUntil:
+    visible:
+      id: 'scanner-content'
+    timeout: 10000
 - takeScreenshot: scanning-scan-tab-light
 
-# Valid with a contact: rider + club + Emergency contact + countdown. Assert at once (3 s reset).
+# Every panel shows the countdown to Home (Valid 10 s, the rest 30 s). Each scan asserts it and then
+# taps Next Scan: no timeout is waited out.
+
+# Valid with a contact: rider + club + Emergency contact + countdown.
 - runFlow:
     file: subflows/scan-payload.yaml
     env:
@@ -24,6 +35,7 @@ tags:
     id: 'scan-result-emergency-contact'
 - assertVisible:
     id: 'scan-result-auto-reset'
+- assertVisible: 'Returning to Home in [0-9]+s'
 - takeScreenshot: scanning-result-valid-light
 - runFlow: subflows/dismiss-result.yaml
 
@@ -38,10 +50,11 @@ tags:
 - assertVisible: 'Ottoline Brackenridge'
 - assertNotVisible:
     id: 'scan-result-emergency-contact'
+- assertVisible: 'Returning to Home in [0-9]+s'
 - takeScreenshot: scanning-result-valid-no-contact-light
 - runFlow: subflows/dismiss-result.yaml
 
-# Expired: details + ICE (Q6); stays until Scan next.
+# Expired: details + ICE (Q6); returns to Home after 30 s.
 - runFlow:
     file: subflows/scan-payload.yaml
     env:
@@ -54,8 +67,7 @@ tags:
 - assertVisible: 'Tag expired'
 - assertVisible:
     id: 'scan-result-emergency-contact'
-- assertNotVisible:
-    id: 'scan-result-auto-reset'
+- assertVisible: 'Returning to Home in [0-9]+s'
 - takeScreenshot: scanning-result-expired-light
 - runFlow: subflows/dismiss-result.yaml
 
@@ -71,6 +83,7 @@ tags:
 - assertVisible: 'Tag revoked'
 - assertVisible:
     id: 'scan-result-emergency-contact'
+- assertVisible: 'Returning to Home in [0-9]+s'
 - takeScreenshot: scanning-result-revoked-light
 - runFlow: subflows/dismiss-result.yaml
 
@@ -87,6 +100,7 @@ tags:
 - assertVisible: 'Not valid yet'
 - assertVisible:
     id: 'scan-result-emergency-contact'
+- assertVisible: 'Returning to Home in [0-9]+s'
 - takeScreenshot: scanning-result-not-yet-valid-light
 - runFlow: subflows/dismiss-result.yaml
 
@@ -102,6 +116,7 @@ tags:
 - assertVisible: 'Subscription not active'
 - assertVisible:
     id: 'scan-result-emergency-contact'
+- assertVisible: 'Returning to Home in [0-9]+s'
 - takeScreenshot: scanning-result-rider-inactive-light
 - runFlow: subflows/dismiss-result.yaml
 
@@ -117,6 +132,7 @@ tags:
 - assertVisible: 'Rider cancelled'
 - assertVisible:
     id: 'scan-result-emergency-contact'
+- assertVisible: 'Returning to Home in [0-9]+s'
 - takeScreenshot: scanning-result-rider-cancelled-light
 - runFlow: subflows/dismiss-result.yaml
 
@@ -132,6 +148,7 @@ tags:
 - assertVisible: 'Tag damaged\. Ask the club\.'
 - assertVisible:
     id: 'scan-result-emergency-contact'
+- assertVisible: 'Returning to Home in [0-9]+s'
 - takeScreenshot: scanning-result-tag-damaged-light
 - runFlow: subflows/dismiss-result.yaml
 
@@ -148,6 +165,7 @@ tags:
 # Online lookup: no Offline badge.
 - assertNotVisible:
     id: 'scan-result-offline-badge'
+- assertVisible: 'Returning to Home in [0-9]+s'
 - takeScreenshot: scanning-result-unable-unrecognised-light
 - runFlow: subflows/dismiss-result.yaml
 
@@ -164,6 +182,7 @@ tags:
 # Online lookup: no Offline badge.
 - assertNotVisible:
     id: 'scan-result-offline-badge'
+- assertVisible: 'Returning to Home in [0-9]+s'
 - takeScreenshot: scanning-result-unable-other-club-light
 - runFlow: subflows/dismiss-result.yaml
 
@@ -180,6 +199,7 @@ tags:
 # Online lookup: no Offline badge.
 - assertNotVisible:
     id: 'scan-result-offline-badge'
+- assertVisible: 'Returning to Home in [0-9]+s'
 - takeScreenshot: scanning-result-unable-unknown-light
 - runFlow: subflows/dismiss-result.yaml
 
@@ -196,8 +216,10 @@ tags:
 # Online lookup: no Offline badge.
 - assertNotVisible:
     id: 'scan-result-offline-badge'
+- assertVisible: 'Returning to Home in [0-9]+s'
 - takeScreenshot: scanning-result-invalid-light
 - runFlow: subflows/dismiss-result.yaml
 
-# Every scan above was stored: 12 different payloads, none filtered as duplicates.
+# Every scan above was stored: 12 different payloads, none filtered as duplicates. The count is on Home.
+- runFlow: subflows/go-home.yaml
 - assertVisible: '12 scans today.*'

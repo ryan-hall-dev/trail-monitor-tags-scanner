@@ -1,5 +1,5 @@
 # Reusable subflow: takes a CLEAN e2e app (call launchApp with clearState + clearKeychain first, or
-# right after a wipe) from "Activate this device" to the unlocked Scan tab, through the real UI.
+# right after a wipe) from "Activate this device" to the unlocked Home tab (today-scan-count visible), through the real UI.
 # Uses the documented fake demo code DEMO-ACTIVATE (accepted by the FakeApiClient; not a real
 # code). The fake authenticator succeeds by default, so the first unlock passes with no prompt.
 #
@@ -13,7 +13,6 @@ appId: com.trailmonitortags.scanner.demo
 - tapOn:
     id: 'activation-code-input'
 - inputText: 'DEMO-ACTIVATE'
-- hideKeyboard
 - tapOn:
     id: 'activate-button'
 # Activated: the onboarding's first unlock (fake authenticator).
@@ -32,5 +31,5 @@ appId: com.trailmonitortags.scanner.demo
     id: 'start-scanning-button'
 - extendedWaitUntil:
     visible:
-      id: 'scanner-content'
+      id: 'today-scan-count'
     timeout: 15000

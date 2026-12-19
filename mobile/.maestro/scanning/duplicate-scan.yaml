@@ -2,9 +2,13 @@
 # today"; Decisions "History"). A repeat inside the window is ignored; after the window it counts
 # again and the panel says "Previously scanned today HH:mm" (read from history).
 #
-# Uses the Expired fixture on purpose: its panel stays until "Scan next". Maestro's `repeat ...
-# while: notVisible` WAITS for a visible element to go away, so with the self-resetting Valid
-# panel the loop would never see the panel and would keep scanning.
+# Uses the Expired fixture on purpose: its panel stays 30 s (Valid returns to Home after 10 s, which
+# would unmount the camera). Maestro's `repeat ... while: notVisible` WAITS for a visible element
+# to go away, so a self-resetting panel would never be seen by the loop.
+#
+# The duplicate filter lives as long as the camera screen, so the whole flow stays on the camera
+# (never via Home) and the count on Home is read once at the end: 2 means the repeat inside the
+# window was ignored and the one after it counted.
 appId: com.trailmonitortags.scanner.demo
 name: Scanning - duplicate scan within 10 s counts once
 tags:
@@ -19,15 +23,13 @@ tags:
 - assertVisible: 'Barnaby Fernsworth'
 - assertNotVisible: 'Previously scanned today.*'
 - runFlow: subflows/dismiss-result.yaml
-- assertVisible: '1 scan today.*'
-# Same payload again, a few seconds after the first: ignored (no panel, count stays 1).
+# Same payload again, a few seconds after the first: ignored (no panel).
 - runFlow:
     file: ../_shared/deep-link.yaml
     env:
       LINK: 'debug/scan?payload=expired'
 - assertNotVisible:
     id: 'scan-result-panel'
-- assertVisible: '1 scan today.*'
 # Keep re-scanning until the window has passed and a scan is accepted again. The window is fixed
 # from the first accepted scan (ignored repeats don't extend it), so this ends after ~10 s.
 - repeat:
@@ -48,5 +50,5 @@ tags:
     text: 'Expired'
 - assertVisible: 'Previously scanned today \d{2}:\d{2}'
 - takeScreenshot: scanning-result-expired-previously-scanned-light
-- runFlow: subflows/dismiss-result.yaml
+- runFlow: subflows/go-home.yaml
 - assertVisible: '2 scans today.*'

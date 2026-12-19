@@ -25,14 +25,23 @@ tags:
     file: ../_shared/deep-link.yaml
     env:
       LINK: 'debug/scenario?offline=1'
-- tapOn: 'Scan'
+# Open the camera (there is no Scan tab: Home → Scan button). The deep link needs a mounted camera,
+# and the camera must stay up through the whole polling loop (the duplicate window lives with it).
+- tapOn: 'Home'
 - extendedWaitUntil:
     visible:
-      id: 'today-scan-count'
+      id: 'home-scan-button'
+    timeout: 10000
+- tapOn:
+    id: 'home-scan-button'
+- extendedWaitUntil:
+    visible:
+      id: 'scanner-content'
     timeout: 10000
 # Poll with real scans until the roster has expired. Before expiry, `valid` verifies offline and
-# auto-resets; the 10 s duplicate window then ignores repeats, so the next accepted scan of it
-# lands after the roster's 10 s validity.
+# its panel (10 s countdown to Home) is tapped away at once, so the camera stays up; the 10 s
+# duplicate window then ignores repeats, so the next accepted scan of it lands after the roster's
+# 10 s validity.
 - repeat:
     times: 20
     while:
@@ -44,9 +53,17 @@ tags:
           visible: 'Offline roster has expired'
           timeout: 1500
           optional: true
+      - runFlow:
+          when:
+            visible:
+              id: 'scan-result-status'
+              text: 'Valid'
+          commands:
+            - runFlow: subflows/dismiss-result.yaml
 - assertVisible:
     id: 'scan-result-status'
     text: 'Unable to verify'
+- assertVisible: 'Returning to Home in [0-9]+s'
 - assertVisible: 'Reconnect and sync to refresh the roster\.'
 - assertVisible:
     id: 'scan-result-sync-now'
@@ -60,15 +77,15 @@ tags:
       LINK: 'debug/scenario?reset=1&offline=0'
 - tapOn:
     id: 'scan-result-sync-now'
-- runFlow: subflows/dismiss-result.yaml
+- runFlow: subflows/go-home.yaml
 - tapOn: 'Settings'
 - extendedWaitUntil:
     visible: 'Valid until, Tomorrow \d{2}:\d{2}'
     timeout: 15000
-- tapOn: 'Scan'
+- tapOn: 'Home'
 - extendedWaitUntil:
     visible:
-      id: 'today-scan-count'
+      id: 'home-scan-button'
     timeout: 10000
 # A Valid tag verifies online again (a different fixture: `valid` is still inside its 10 s window).
 - runFlow:

@@ -1,0 +1,64 @@
+# Scanning: the everyday loop Home → Scan → result → Next Scan → camera → Home (plan Scope "Home
+# screen"). No timeouts waited out: the countdown is asserted, then buttons are tapped.
+appId: com.trailmonitortags.scanner.demo
+name: Scanning - Home to scan and back
+tags:
+  - scanning
+---
+- runFlow: ../_shared/launch-clean.yaml
+- runFlow: ../_shared/activate-demo-device.yaml
+# The app opens on Home: Scan button and today's count, no camera.
+- assertVisible:
+    id: 'home-scan-button'
+- assertVisible: '0 scans today.*'
+- assertNotVisible:
+    id: 'scanner-content'
+- takeScreenshot: scanning-home-flow-home-light
+
+# Home → camera (full screen: no tab bar, a Home button instead).
+- tapOn:
+    id: 'home-scan-button'
+- extendedWaitUntil:
+    visible:
+      id: 'scanner-content'
+    timeout: 10000
+- assertVisible:
+    id: 'scanner-home-button'
+- takeScreenshot: scanning-home-flow-camera-light
+
+# Camera → result: the countdown is on the panel with both buttons.
+- runFlow:
+    file: subflows/scan-payload.yaml
+    env:
+      PAYLOAD: 'expired'
+- assertVisible:
+    id: 'scan-result-status'
+    text: 'Expired'
+- assertVisible: 'Returning to Home in [0-9]+s'
+- assertVisible:
+    id: 'scan-result-scan-next'
+- assertVisible:
+    id: 'scan-result-home'
+
+# Next Scan → back on the camera, ready for the next tag.
+- runFlow: subflows/dismiss-result.yaml
+- assertVisible:
+    id: 'scanner-home-button'
+- assertNotVisible:
+    id: 'scan-result-panel'
+
+# Camera Home button → Home, the scan counted.
+- runFlow: subflows/go-home.yaml
+- assertNotVisible:
+    id: 'scanner-content'
+- assertVisible: '1 scan today.*'
+
+# Result Home button → Home too (a second visit: a fresh camera, so the duplicate window is new).
+- runFlow:
+    file: subflows/scan-payload.yaml
+    env:
+      PAYLOAD: 'valid'
+- runFlow: subflows/go-home.yaml
+- assertNotVisible:
+    id: 'scan-result-panel'
+- assertVisible: '2 scans today.*'

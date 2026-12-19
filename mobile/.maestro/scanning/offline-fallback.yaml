@@ -14,7 +14,7 @@ tags:
     file: ../_shared/deep-link.yaml
     env:
       LINK: 'debug/scenario?offline=1'
-# The scenario also shows the app offline: the Scan header pill reads "Offline".
+# The scenario also shows the app offline: the Home header pill reads "Offline".
 - extendedWaitUntil:
     visible: 'Offline'
     timeout: 5000
@@ -79,7 +79,7 @@ tags:
     text: 'Unable to verify'
 - assertVisible: 'Unrecognised tag status'
 - runFlow: subflows/assert-no-personal-data.yaml
-- runFlow: subflows/dismiss-result.yaml
+- runFlow: subflows/go-home.yaml
 - assertVisible: '4 scans today.*'
 
 # Back online: the header pill reads "Online" again.

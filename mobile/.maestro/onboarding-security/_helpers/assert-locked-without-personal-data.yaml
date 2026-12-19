@@ -11,5 +11,7 @@ appId: com.trailmonitortags.scanner.demo
 - assertNotVisible: '.*Demo Valley Cluster.*'
 - assertNotVisible:
     id: 'scanner-content'
+- assertNotVisible:
+    id: 'home-scan-button'
 - assertNotVisible: '.*scans? today.*'
 - runFlow: assert-no-rider-data.yaml

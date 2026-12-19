@@ -1,14 +1,13 @@
-# Smoke: activate a clean e2e app through the UI with the fake demo code and reach the Scan tab.
+# Smoke: activate a clean e2e app through the UI with the fake demo code and reach Home.
 appId: com.trailmonitortags.scanner.demo
-name: Smoke - activate to Scan tab
+name: Smoke - activate to Home
 tags:
   - smoke
 ---
 - runFlow: ../_shared/launch-clean.yaml
 - runFlow: ../_shared/activate-demo-device.yaml
-# The scan frame is hidden from accessibility (decorative), so assert the count card instead.
 - assertVisible:
     id: 'today-scan-count'
 - assertVisible: '0 scans today.*'
 - assertVisible: 'Demo Valley Cluster'
-- takeScreenshot: smoke-activate-scan-tab
+- takeScreenshot: smoke-activate-home

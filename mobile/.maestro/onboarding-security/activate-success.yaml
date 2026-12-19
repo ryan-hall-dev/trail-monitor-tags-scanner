@@ -1,8 +1,8 @@
 # Activation happy path through the UI with the fake demo code DEMO-ACTIVATE: Activate → Device
-# activated → first unlock → Roster ready → Scan tab (club + Online). No onboarding screen shows any
+# activated → first unlock → Roster ready → Home tab (club + Online + 0 scans). No onboarding screen shows any
 # rider data (only the club name, which is not personal data).
 appId: com.trailmonitortags.scanner.demo
-name: Onboarding - activate to Scan tab
+name: Onboarding - activate to Home
 tags:
   - onboarding-security
 ---
@@ -19,7 +19,6 @@ tags:
 - tapOn:
     id: 'activation-code-input'
 - inputText: 'DEMO-ACTIVATE'
-- hideKeyboard
 - takeScreenshot: onboarding-security-activate-filled
 - tapOn:
     id: 'activate-button'
@@ -47,9 +46,9 @@ tags:
     id: 'start-scanning-button'
 - extendedWaitUntil:
     visible:
-      id: 'scanner-content'
+      id: 'today-scan-count'
     timeout: 15000
 - assertVisible: 'Demo Valley Cluster'
 - assertVisible: 'Online'
 - assertVisible: '0 scans today.*'
-- takeScreenshot: onboarding-security-scan-tab
+- takeScreenshot: onboarding-security-home-tab

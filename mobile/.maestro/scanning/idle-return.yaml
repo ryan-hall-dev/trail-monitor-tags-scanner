@@ -1,0 +1,22 @@
+# Scanning: the camera returns to Home after 60 s with no scan and no touch (plan Decisions "Camera
+# idle return after 60 s"). Waits the full minute out, so it is the slowest flow here.
+appId: com.trailmonitortags.scanner.demo
+name: Scanning - camera idle returns to Home after 60 s
+tags:
+  - scanning
+---
+- runFlow: ../_shared/launch-clean.yaml
+- runFlow: ../_shared/activate-demo-device.yaml
+- tapOn:
+    id: 'home-scan-button'
+- extendedWaitUntil:
+    visible:
+      id: 'scanner-content'
+    timeout: 10000
+- extendedWaitUntil:
+    visible:
+      id: 'home-scan-button'
+    timeout: 75000
+- assertNotVisible:
+    id: 'scanner-content'
+- assertVisible: '0 scans today.*'

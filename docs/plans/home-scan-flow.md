@@ -1,5 +1,5 @@
 # Home scan flow
-Status: in-progress
+Status: done
 Branch: feature/home-scan-flow (branch from `feature/api-scan-results-alignment`, which this plan builds on; Ryan pushes and merges)
 
 ## Goal
@@ -63,18 +63,18 @@ Source: `docs/feedback/2026-12-18-dad-api-and-flow-feedback.md` item 4 and the d
 ### Phase 4 — Maestro flows and docs (parallel; after phase 3)
 **Subflow contract (4.1 and 4.2 agree on this):** `scan-payload` (opens the camera from Home if `scanner-content` is not visible, feeds `debug/scan`, waits for `scan-result-panel`), `dismiss-result` (taps `scan-result-scan-next`, waits for `scanner-content`), `go-home` (taps `scan-result-home` or `scanner-home-button`, waits for `home-scan-button`). 4.2 owns the files; 4.1 only calls them. Flows must not wait out the 30 s timeout: assert the countdown text, then tap.
 
-- [ ] 4.1 Shared and onboarding-security flows: `activate-demo-device` waits for Home (`today-scan-count`); `lock-and-unlock`, `deep-link-while-locked`, `passcode-required`, `activate-*`, `record-one-valid-scan` (via the subflow contract below; tap Home, assert count 1, never rely on the 10 s timeout), `assert-locked-without-personal-data`, `smoke/*`; update their READMEs — agent: implementer · files: `mobile/.maestro/_shared/**`, `mobile/.maestro/onboarding-security/**`, `mobile/.maestro/smoke/**`
-- [ ] 4.2 Scanning flows: `scanning/subflows/*` (`scan-payload` opens camera first; `dismiss-result` taps Next Scan; new `go-home`), `valid-auto-reset` (rewrite: 10 s → Home), `status-panels` (countdown on every status), `duplicate-scan`, `history-to-ice` (timings), `offline-fallback`, `expired-roster` (no Scan tab), `settings-toggles`, `visual-tour`; new flow `scanning/home-flow.yaml` (Home → Scan → result → Next Scan → Home) and `scanning/damaged-hint.yaml` (no decode 8 s → hint) ; README — agent: implementer · files: `mobile/.maestro/scanning/**`
-- [ ] 4.3 Docs: CLAUDE.md folder map/rules if stale (landing screen), `docs/release/testflight-checklist.md` first-run steps if they mention the camera landing, `mobile/scripts/e2e/README.md` if stale — agent: general · files: `CLAUDE.md`, `docs/release/testflight-checklist.md`, `mobile/scripts/e2e/README.md`
+- [x] 4.1 Shared and onboarding-security flows: `activate-demo-device` waits for Home (`today-scan-count`); `lock-and-unlock`, `deep-link-while-locked`, `passcode-required`, `activate-*`, `record-one-valid-scan` (via the subflow contract below; tap Home, assert count 1, never rely on the 10 s timeout), `assert-locked-without-personal-data`, `smoke/*`; update their READMEs — agent: implementer · files: `mobile/.maestro/_shared/**`, `mobile/.maestro/onboarding-security/**`, `mobile/.maestro/smoke/**`
+- [x] 4.2 Scanning flows: `scanning/subflows/*` (`scan-payload` opens camera first; `dismiss-result` taps Next Scan; new `go-home`), `valid-auto-reset` (rewrite: 10 s → Home), `status-panels` (countdown on every status), `duplicate-scan`, `history-to-ice` (timings), `offline-fallback`, `expired-roster` (no Scan tab), `settings-toggles`, `visual-tour`; new flow `scanning/home-flow.yaml` (Home → Scan → result → Next Scan → Home) and `scanning/damaged-hint.yaml` (no decode 8 s → hint) ; README — agent: implementer · files: `mobile/.maestro/scanning/**`
+- [x] 4.3 Docs: CLAUDE.md folder map/rules if stale (landing screen), `docs/release/testflight-checklist.md` first-run steps if they mention the camera landing, `mobile/scripts/e2e/README.md` if stale — agent: general · files: `CLAUDE.md`, `docs/release/testflight-checklist.md`, `mobile/scripts/e2e/README.md`
 
 ### Phase 5 — Verify (after phase 4)
-- [ ] 5.1 `/quality-check` (`npm run check`, `format:check`), `npm run e2e:build`, run all Maestro flows in the Simulator, capture Home / camera hint / result screenshots in light and dark; fix findings; check lock-while-on-`/scan` returns to Home — agent: implementer · files: any file above (sole owner in this phase)
-- [ ] 5.2 Update ROADMAP row to done after Ryan's review; add Log entries — agent: general · files: `docs/ROADMAP.md`, `docs/plans/home-scan-flow.md`
+- [x] 5.1 `/quality-check` (`npm run check`, `format:check`), `npm run e2e:build`, run all Maestro flows in the Simulator, capture Home / camera hint / result screenshots in light and dark; fix findings; check lock-while-on-`/scan` returns to Home — agent: implementer · files: any file above (sole owner in this phase)
+- [x] 5.2 Update ROADMAP row to done after Ryan's review; add Log entries — agent: general · files: `docs/ROADMAP.md`, `docs/plans/home-scan-flow.md`
 
 ## Sessions
 
 - [x] Session 1 — Code: phases 1-3 · after: none · run: `/build-feature home-scan-flow --session 1`
-- [ ] Session 2 — E2E, docs, verify: phases 4-5 · after: 1 · run: `/build-feature home-scan-flow --session 2`
+- [x] Session 2 — E2E, docs, verify: phases 4-5 · after: 1 · run: `/build-feature home-scan-flow --session 2`
 
 ## Test plan
 
@@ -91,3 +91,7 @@ Source: `docs/feedback/2026-12-18-dad-api-and-flow-feedback.md` item 4 and the d
 - 2026-12-19 Phase 2 done (2.1, 2.2). Panel tests 59 pass; nativeIntent/Emergency/rosterReady 110 pass. Open note: buildResultAnnouncement appends the screen-reader prompt only for Valid while the on-screen prompt shows for all statuses (to review in 3.1/review).
 
 - 2026-12-19 Phase 3 done (3.1). Reviewer found 1 blocker (notifyActivity started the 60 s idle timer while inactive, could eject the user from Emergency details) plus should-fixes; all fixed with regression tests (screen-reader prompt now on every announcement, unused `restart` removed, hint timer no longer reset by screen-reader flag, log key renamed). `npm run check`: typecheck + lint + 76 suites / 1393 tests pass; `format:check` pass. Not yet run (session 2): Maestro flows, Simulator run, demo-sentinel script; real-camera hint/idle checks need a device. Session 1 complete; plan stays in-progress for session 2.
+
+- 2026-12-19 Phase 4 done (4.1-4.3). Maestro flows rewritten for Home-first flow; new `go-home` subflow, `home-flow`, `damaged-hint` (Simulator has no camera, so it asserts "No camera available" and no hint; real hint and 60 s idle are device-only, documented in the scanning README). Docs (CLAUDE.md, testflight checklist, e2e README) had nothing stale. YAML parses and Prettier clean; flows not yet run (phase 5). Watch in phase 5: `go-home` race, `N scans today` label matching.
+
+- 2026-12-19 Phase 5 done (5.1, 5.2). `npm run check` 76 suites / 1393 tests pass, `format:check` pass, `check-no-demo-in-prod.sh` all PASS, `e2e:build` OK. Maestro on iPhone 17 Pro Simulator: smoke 3/3, onboarding-security 7/7, scanning all flows green (first full run 7/10; the 3 failures were flow bugs, fixed: hideKeyboard removed, scroll before taps under the tab bar; each re-run singly, folder not re-run whole). Simulator has a virtual camera, so `damaged-hint` (rewritten) and new `idle-return` (60 s) and `lock-on-scan` (lock on /scan, unlock lands on Home) run there. Screenshots (light/dark Home, camera, results) reviewed in scratchpad, not committed. No app code changed in phase 5. Device-only: real QR decode, torch, hint with a real tag. Open, not in scope: lock screen at accessibility-extra-large text (title huge, subtitle under Unlock button; unknown if pre-existing) and Settings rows under the tab bar at large text; visual-tour at that size failed at activation. Session 2 complete; plan done.

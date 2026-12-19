@@ -7,7 +7,7 @@
 #         LINK: 'debug/scenario?revoked=1'
 #
 # Control links (debug/scenario, debug/authenticator, debug/lock) work on every screen and keep
-# the current screen; debug/scan?payload=<key> works only on the unlocked tabs and opens Scan.
+# the current screen; debug/scan?payload=<key> works only on a mounted camera (/scan); use the scan-payload subflow, which opens the camera first.
 # Syntax: .maestro/_shared/README.md.
 appId: com.trailmonitortags.scanner.demo
 ---

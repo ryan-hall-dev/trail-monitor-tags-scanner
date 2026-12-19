@@ -1,0 +1,35 @@
+# Scanning: locking while the camera (/scan) is open unmounts it; after unlock the app lands on
+# Home, not back on the camera (plan Decisions "Home replaces the Scan tab").
+appId: com.trailmonitortags.scanner.demo
+name: Scanning - lock on the camera, unlock lands on Home
+tags:
+  - scanning
+---
+- runFlow: ../_shared/launch-clean.yaml
+- runFlow: ../_shared/activate-demo-device.yaml
+- tapOn:
+    id: 'home-scan-button'
+- extendedWaitUntil:
+    visible:
+      id: 'scanner-content'
+    timeout: 10000
+- runFlow:
+    file: ../onboarding-security/_helpers/lock-with-failing-prompt.yaml
+    env:
+      NEXT_OUTCOME: 'cancel'
+- assertVisible:
+    id: 'lock-screen'
+- assertNotVisible:
+    id: 'scanner-content'
+- runFlow:
+    file: ../_shared/deep-link.yaml
+    env:
+      LINK: 'debug/authenticator?next=success'
+- tapOn: 'Unlock'
+- extendedWaitUntil:
+    visible:
+      id: 'home-scan-button'
+    timeout: 10000
+- assertNotVisible:
+    id: 'scanner-content'
+- takeScreenshot: scanning-home-after-unlock-from-camera

@@ -1,7 +1,12 @@
 # Scanning helper: feeds one demo payload into the scan pipeline (debug/scan deep link) and waits
 # for the result overlay. Pass PAYLOAD (a fixture key: valid, valid_no_contact, expired, revoked,
-# cancelled, other_club, unknown, invalid). The Valid panel auto-resets after 3 s, so callers assert
-# right after this returns.
+# cancelled, other_club, unknown, invalid).
+#
+# The deep link only reaches a MOUNTED camera (it is rejected, and the app goes Home, otherwise),
+# so this opens the camera from Home first when `scanner-content` is not visible. Call it from
+# Home or from the camera, never while a result panel is up (the camera is hidden behind it).
+# The Valid panel returns to Home after 10 s and the others after 30 s, so callers assert right
+# after this returns and then tap (never wait the timeout out).
 #
 #   - runFlow:
 #       file: subflows/scan-payload.yaml
@@ -9,6 +14,17 @@
 #         PAYLOAD: 'expired'
 appId: com.trailmonitortags.scanner.demo
 ---
+- runFlow:
+    when:
+      notVisible:
+        id: 'scanner-content'
+    commands:
+      - tapOn:
+          id: 'home-scan-button'
+      - extendedWaitUntil:
+          visible:
+            id: 'scanner-content'
+          timeout: 10000
 - openLink:
     link: 'trailmonitortags-demo://debug/scan?payload=${PAYLOAD}'
 - extendedWaitUntil:

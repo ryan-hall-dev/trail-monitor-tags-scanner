@@ -1,6 +1,7 @@
 # Scanning: History stats + list, and History → re-auth → Emergency contact (plan Decisions
 # "History", "ICE button (Q6)", "Lock (Q9)": one shared requestReauthentication(); DESIGN.md
-# "Emergency screen", "History"). Also: ICE opened from the Valid panel pauses its auto-reset.
+# "Emergency screen", "History"). Also: ICE opened from the Valid panel pauses its return to Home
+# (10 s countdown).
 appId: com.trailmonitortags.scanner.demo
 name: Scanning - history to emergency contact
 tags:
@@ -27,11 +28,12 @@ tags:
     id: 'emergency-call'
     text: 'Call Marigold Quillfeather'
 - takeScreenshot: scanning-emergency-from-result-light
-# No auto-dismiss: give it 6 s (twice the Valid countdown) to go away, which must NOT happen.
+# No auto-dismiss: give it 12 s (longer than the 10 s Valid countdown) to go away, which must NOT
+# happen.
 - extendedWaitUntil:
     notVisible:
       id: 'emergency-call'
-    timeout: 6000
+    timeout: 12000
     optional: true
 - assertVisible:
     id: 'emergency-call'
@@ -46,14 +48,16 @@ tags:
 - assertVisible: 'Zebedee Quillfeather'
 - assertVisible:
     id: 'scan-result-auto-reset'
-# ...and it then resets by itself.
+- assertVisible: 'Returning to Home in [0-9]+s'
+# ...and it then returns to Home by itself (10 s plus slack).
 - extendedWaitUntil:
-    notVisible:
-      id: 'scan-result-panel'
-    timeout: 6000
+    visible:
+      id: 'home-scan-button'
+    timeout: 20000
 - assertVisible: '1 scan today.*'
 
-# 2. A few more scans for the history: Expired (contact), Invalid QR (unknown tag), Invalid QR (malformed).
+# 2. A few more scans (from Home: scan-payload opens the camera, the result panels are tapped away,
+# never timed out) for the history: Expired (contact), Invalid QR (unknown tag), Invalid QR (malformed).
 - runFlow:
     file: subflows/scan-payload.yaml
     env:
@@ -68,7 +72,7 @@ tags:
     file: subflows/scan-payload.yaml
     env:
       PAYLOAD: 'invalid'
-- runFlow: subflows/dismiss-result.yaml
+- runFlow: subflows/go-home.yaml
 - assertVisible: '4 scans today.*'
 
 # 3. History: stats per status, rows newest first, no personal data on Unable/Invalid rows.
@@ -109,6 +113,13 @@ tags:
     file: ../_shared/deep-link.yaml
     env:
       LINK: 'debug/authenticator?next=failure'
+# Bring the Valid row above the tab bar first (a tap under the tab bar would switch tabs).
+- scrollUntilVisible:
+    element:
+      id: 'history-row-.*'
+      text: '\d{2}:\d{2}, Valid, Zebedee Quillfeather, .*'
+    direction: DOWN
+    centerElement: true
 - tapOn: '\d{2}:\d{2}, Valid, Zebedee Quillfeather, .*'
 - extendedWaitUntil:
     visible:

@@ -20,7 +20,6 @@ tags:
 - tapOn:
     id: 'activation-code-input'
 - inputText: 'DEMO-ACTIVATE'
-- hideKeyboard
 # Large Dynamic Type sizes push the button below the fold; the step scrolls.
 - scrollUntilVisible:
     element:
@@ -52,9 +51,16 @@ tags:
     id: 'start-scanning-button'
 - extendedWaitUntil:
     visible:
-      id: 'scanner-content'
+      id: 'home-scan-button'
     timeout: 15000
-- takeScreenshot: scanning-tour-${output.theme}-04-scan
+- takeScreenshot: scanning-tour-${output.theme}-04-home
+- tapOn:
+    id: 'home-scan-button'
+- extendedWaitUntil:
+    visible:
+      id: 'scanner-content'
+    timeout: 10000
+- takeScreenshot: scanning-tour-${output.theme}-04b-scan
 
 # Result panels.
 - runFlow:
@@ -67,7 +73,7 @@ tags:
     env:
       PAYLOAD: 'expired'
       SHOT: 'scanning-tour-${output.theme}-06-result-expired'
-# Revoked stays up, so the Emergency contact screen is captured from it (one scan: a second scan
+# Revoked stays up (30 s countdown), so the Emergency contact screen is captured from it (one scan: a second scan
 # of the same tag within 10 s would be ignored by the duplicate filter).
 - runFlow:
     file: subflows/scan-payload.yaml
@@ -109,6 +115,8 @@ tags:
       PAYLOAD: 'valid_no_contact'
       SHOT: 'scanning-tour-${output.theme}-10-result-valid-offline'
 - takeScreenshot: scanning-tour-${output.theme}-11-scan-offline-scenario
+# History and Settings are tabs: go back to Home (the camera is a full-screen route without them).
+- runFlow: subflows/go-home.yaml
 - runFlow:
     file: ../_shared/deep-link.yaml
     env:

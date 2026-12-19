@@ -22,7 +22,7 @@ tags:
 - assertVisible: 'Open Settings'
 - assertVisible: 'I’ve set a passcode'
 - assertNotVisible:
-    id: 'scanner-content'
+    id: 'today-scan-count'
 - assertNotVisible: '.*Demo Valley Cluster.*'
 - runFlow: _helpers/assert-no-rider-data.yaml
 - takeScreenshot: onboarding-security-passcode-required
@@ -42,7 +42,7 @@ tags:
       LINK: 'debug/authenticator?passcodeSet=1'
 - extendedWaitUntil:
     visible:
-      id: 'scanner-content'
+      id: 'today-scan-count'
     timeout: 10000
 - assertVisible: 'Demo Valley Cluster'
 # The passcode screen beats the lock screen, and the lock still applies once a passcode is set.
@@ -76,5 +76,5 @@ tags:
 - tapOn: 'Unlock'
 - extendedWaitUntil:
     visible:
-      id: 'scanner-content'
+      id: 'today-scan-count'
     timeout: 10000
