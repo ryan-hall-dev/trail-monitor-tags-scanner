@@ -3,7 +3,7 @@ import { act, fireEvent, renderRouter, screen } from 'expo-router/testing-librar
 
 import TabsLayout from '../../app/(tabs)/_layout';
 import HistoryTabScreen from '../../app/(tabs)/history';
-import ScanTabScreen from '../../app/(tabs)/index';
+import HomeTabScreen from '../../app/(tabs)/index';
 import SettingsTabScreen from '../../app/(tabs)/settings';
 import ActivateScreen from '../../app/(onboarding)/activate';
 import RootLayout from '../../app/_layout';
@@ -50,12 +50,13 @@ function createStubRouteScreen(routeName: string) {
 const APP_ROUTES = {
   _layout: RootLayout,
   '(tabs)/_layout': TabsLayout,
-  '(tabs)/index': ScanTabScreen,
+  '(tabs)/index': HomeTabScreen,
   '(tabs)/history': HistoryTabScreen,
   '(tabs)/settings': SettingsTabScreen,
   '(onboarding)/activate': ActivateScreen,
   '(onboarding)/activated': createStubRouteScreen('activated'),
   '(onboarding)/roster-ready': createStubRouteScreen('roster-ready'),
+  scan: createStubRouteScreen('scan'),
   'emergency/[historyId]': createStubRouteScreen('emergency'),
   lock: LockScreen,
   revoked: RevokedScreen,
@@ -111,7 +112,7 @@ describe('root gate', () => {
       { activationState: 'activated', isPasscodeSet: true, isLocked: true },
       'Trail Monitor Tags is locked',
     ],
-    ['tabs', ACTIVATED_AND_UNLOCKED, 'Scan'],
+    ['tabs', ACTIVATED_AND_UNLOCKED, 'Home'],
   ] as const)('shows the %s screen', async (_routeName, sessionChanges, expectedHeader) => {
     await renderAppWithSession(sessionChanges);
     expect(screen.getByRole('header', { name: expectedHeader })).toBeOnTheScreen();
@@ -137,14 +138,14 @@ describe('native splash', () => {
 describe('root gate transitions', () => {
   it('replaces the tabs with the lock screen when the app locks, and back after unlock', async () => {
     await renderAppWithSession(ACTIVATED_AND_UNLOCKED);
-    expect(screen.getByRole('header', { name: 'Scan' })).toBeOnTheScreen();
+    expect(screen.getByRole('header', { name: 'Home' })).toBeOnTheScreen();
 
     await act(async () => getSessionState().setLocked(true));
     expect(screen.getByRole('header', { name: 'Trail Monitor Tags is locked' })).toBeOnTheScreen();
-    expect(screen.queryByRole('header', { name: 'Scan' })).toBeNull();
+    expect(screen.queryByRole('header', { name: 'Home' })).toBeNull();
 
     await act(async () => getSessionState().setLocked(false));
-    expect(screen.getByRole('header', { name: 'Scan' })).toBeOnTheScreen();
+    expect(screen.getByRole('header', { name: 'Home' })).toBeOnTheScreen();
   });
 
   it('moves from onboarding to the tabs once onboarding completes and the app is unlocked', async () => {
@@ -152,7 +153,7 @@ describe('root gate transitions', () => {
     expect(screen.getByRole('header', { name: 'Finish setup' })).toBeOnTheScreen();
 
     await act(async () => getSessionState().completeOnboarding());
-    expect(screen.getByRole('header', { name: 'Scan' })).toBeOnTheScreen();
+    expect(screen.getByRole('header', { name: 'Home' })).toBeOnTheScreen();
   });
 
   it('shows the revoked screen when the session is revoked while on the tabs', async () => {
@@ -205,6 +206,34 @@ describe('root gate transitions', () => {
     expect(mountedStubRouteNames.has(routeName)).toBe(false);
   });
 
+  it('locking while on /scan removes the camera route; after unlock the app lands on Home', async () => {
+    sessionStore.setState(ACTIVATED_AND_UNLOCKED);
+    await renderRouter(APP_ROUTES, { initialUrl: '/scan' });
+    expect(mountedStubRouteNames.has('scan')).toBe(true);
+    expect(screen).toHavePathname('/scan');
+
+    await act(async () => getSessionState().setLocked(true));
+    expect(screen.getByRole('header', { name: 'Trail Monitor Tags is locked' })).toBeOnTheScreen();
+
+    await act(async () => getSessionState().setLocked(false));
+    expect(screen.getByRole('header', { name: 'Home' })).toBeOnTheScreen();
+    expect(screen).toHavePathname('/');
+  });
+
+  it.each<[string, Partial<SessionState>, string]>([
+    ['locked', { ...ACTIVATED_AND_UNLOCKED, isLocked: true }, 'Trail Monitor Tags is locked'],
+    ['not activated', { activationState: 'not_activated' }, 'Activate this device'],
+    ['revoked', { activationState: 'revoked' }, 'Access revoked'],
+  ])(
+    'does not open the /scan route while %s',
+    async (_sessionDescription, sessionChanges, expectedHeader) => {
+      sessionStore.setState(sessionChanges);
+      await renderRouter(APP_ROUTES, { initialUrl: '/scan' });
+      expect(screen.getByRole('header', { name: expectedHeader })).toBeOnTheScreen();
+      expect(mountedStubRouteNames.has('scan')).toBe(false);
+    },
+  );
+
   it('does not open the lock screen route while not activated', async () => {
     sessionStore.setState({ activationState: 'not_activated' });
     await renderRouter(APP_ROUTES, { initialUrl: '/lock' });
@@ -213,9 +242,9 @@ describe('root gate transitions', () => {
 });
 
 describe('tabs', () => {
-  it('shows Scan, History and Settings tabs and switches between them', async () => {
+  it('shows Home, History and Settings tabs and switches between them', async () => {
     await renderAppWithSession(ACTIVATED_AND_UNLOCKED);
-    expect(screen.getByRole('button', { name: 'Scan' })).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Home' })).toBeOnTheScreen();
     expect(screen.getByRole('button', { name: 'History' })).toBeOnTheScreen();
 
     await fireEvent.press(screen.getByRole('button', { name: 'Settings' }));

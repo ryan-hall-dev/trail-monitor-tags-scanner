@@ -1,11 +1,14 @@
 // DEMO ONLY (plan Decisions "Route gating", task 5.1b): handles
 // `trailmonitortags-demo://debug/scan?payload=<64 hex or fixture key>` by feeding the payload into
-// the Scan screen's pipeline through simulateScanBus. Reach it only through the inline require
-// gated on `process.env.EXPO_PUBLIC_DEMO_MODE === '1'` in app/+native-intent.tsx, never at top level.
+// the camera screen's pipeline (route `/scan`) through simulateScanBus. It only reaches an
+// already-mounted camera: there is no queue, so on Home it is logged and rejected. Reach it only
+// through the inline require gated on `process.env.EXPO_PUBLIC_DEMO_MODE === '1'` in
+// app/+native-intent.tsx, never at top level.
 // The demo fixtures are loaded the same way (an inline, demo-gated require), never imported.
 //
-// The link is rejected (redirect to `/`, payload never processed) unless the unlocked tabs are
-// showing: never while locked, not activated, onboarding or revoked.
+// The link is rejected (redirect to `/` = Home, payload never processed) unless the unlocked app is
+// showing: never while locked, not activated, onboarding or revoked. An emitted scan returns null
+// (stay on the camera; a redirect to `/` would navigate away from it).
 // The demo control links (`debug/scenario`, `debug/authenticator`, `debug/lock`) are dispatched to
 // src/features/demo-controls, which apply on every root route and never unlock.
 import { logger } from '../../logging/logger';
@@ -58,7 +61,8 @@ export function resolveDemoScanPayload(payloadParameter: string | undefined): st
 
 /**
  * redirectSystemPath for demo builds. Non-debug links pass through unchanged; null means "stay on
- * the current screen" (a control link applied while the app runs). Throws on a malformed URL.
+ * the current screen" (a control link applied while the app runs, or a scan handed to the
+ * camera). Throws on a malformed URL.
  */
 export function redirectDemoDeepLink(path: string, isInitialLink: boolean): string | null {
   const parsedDeepLink = parseDeepLink(path);
@@ -83,6 +87,7 @@ export function redirectDemoDeepLink(path: string, isInitialLink: boolean): stri
   }
   if (!emitSimulatedScan(rawPayload)) {
     logger.warn('deep_link.debug_link_rejected', { reason: 'scanner_not_mounted' });
+    return ROOT_PATH;
   }
-  return ROOT_PATH;
+  return null;
 }

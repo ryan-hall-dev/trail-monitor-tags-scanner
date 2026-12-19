@@ -86,6 +86,7 @@ function buildPanelElement(props: Partial<ScanResultPanelProps> = {}) {
       scanResult={buildScanResult()}
       historyId={HISTORY_ID}
       onScanNext={jest.fn()}
+      onReturnHome={jest.fn()}
       {...props}
     />
   );
@@ -334,7 +335,7 @@ describe('ScanResultPanel: no personal data (Q7)', () => {
       }),
     });
     expect(announceForAccessibilitySpy).toHaveBeenCalledWith(
-      'Unable to verify. Not on the offline roster.',
+      'Unable to verify. Not on the offline roster. Tap Next Scan to continue, or Home to leave.',
     );
   });
 
@@ -468,82 +469,22 @@ describe('ScanResultPanel: Emergency details button (Q6)', () => {
   });
 });
 
-describe('ScanResultPanel: Valid auto-reset', () => {
-  it('counts down 3 → 0 and calls onScanNext exactly once', async () => {
+describe('ScanResultPanel: auto-return to Home', () => {
+  it('counts down 10 → 0 on Valid and calls onReturnHome exactly once', async () => {
+    const onReturnHome = jest.fn();
     const onScanNext = jest.fn();
-    await renderPanel({ onScanNext });
-    expect(screen.getByText('Resuming in 3s')).toBeOnTheScreen();
+    await renderPanel({ onReturnHome, onScanNext });
+    expect(screen.getByText('Returning to Home in 10s')).toBeOnTheScreen();
     await advanceSeconds(1);
-    expect(screen.getByText('Resuming in 2s')).toBeOnTheScreen();
+    expect(screen.getByText('Returning to Home in 9s')).toBeOnTheScreen();
+    await advanceSeconds(8);
+    expect(screen.getByText('Returning to Home in 1s')).toBeOnTheScreen();
+    expect(onReturnHome).not.toHaveBeenCalled();
     await advanceSeconds(1);
-    expect(screen.getByText('Resuming in 1s')).toBeOnTheScreen();
+    expect(onReturnHome).toHaveBeenCalledTimes(1);
+    await advanceSeconds(60);
+    expect(onReturnHome).toHaveBeenCalledTimes(1);
     expect(onScanNext).not.toHaveBeenCalled();
-    await advanceSeconds(1);
-    expect(onScanNext).toHaveBeenCalledTimes(1);
-    await advanceSeconds(10);
-    expect(onScanNext).toHaveBeenCalledTimes(1);
-  });
-
-  it('pauses while unfocused and restarts from 3 when focus returns', async () => {
-    const onScanNext = jest.fn();
-    await renderPanel({ onScanNext });
-    await advanceSeconds(2);
-    await setIsFocused(false);
-    expect(screen.getByText('Paused')).toBeOnTheScreen();
-    await advanceSeconds(30);
-    expect(onScanNext).not.toHaveBeenCalled();
-
-    await setIsFocused(true);
-    expect(screen.getByText('Resuming in 3s')).toBeOnTheScreen();
-    await advanceSeconds(2);
-    expect(onScanNext).not.toHaveBeenCalled();
-    await advanceSeconds(1);
-    expect(onScanNext).toHaveBeenCalledTimes(1);
-  });
-
-  it('stops counting as soon as Emergency details is pressed, before the blur arrives', async () => {
-    const onScanNext = jest.fn();
-    await renderPanel({ onScanNext });
-    await advanceSeconds(2);
-    await fireEvent.press(screen.getByTestId('scan-result-emergency-contact'));
-    await advanceSeconds(1.5);
-    expect(onScanNext).not.toHaveBeenCalled();
-
-    // The ICE screen opens (blur), stays open, and is closed again (focus): the countdown restarts.
-    await setIsFocused(false);
-    await advanceSeconds(30);
-    expect(onScanNext).not.toHaveBeenCalled();
-    await setIsFocused(true);
-    await advanceSeconds(2);
-    expect(onScanNext).not.toHaveBeenCalled();
-    await advanceSeconds(1);
-    expect(onScanNext).toHaveBeenCalledTimes(1);
-  });
-
-  it('does not freeze the countdown if the emergency push never blurs the panel', async () => {
-    const onScanNext = jest.fn();
-    await renderPanel({ onScanNext });
-    await fireEvent.press(screen.getByTestId('scan-result-emergency-contact'));
-    await advanceSeconds(1.5);
-    expect(onScanNext).not.toHaveBeenCalled();
-
-    // The safety timeout (2 s) releases the press; the countdown carries on and the button works.
-    await advanceSeconds(3.5);
-    expect(onScanNext).toHaveBeenCalledTimes(1);
-    await fireEvent.press(screen.getByTestId('scan-result-emergency-contact'));
-    expect(mockRouter.push).toHaveBeenCalledTimes(2);
-  });
-
-  it('pauses while the user touches the panel', async () => {
-    const onScanNext = jest.fn();
-    await renderPanel({ onScanNext });
-    const panel = screen.getByTestId('scan-result-panel');
-    await fireEvent(panel, 'touchStart');
-    await advanceSeconds(10);
-    expect(onScanNext).not.toHaveBeenCalled();
-    await fireEvent(panel, 'touchEnd');
-    await advanceSeconds(3);
-    expect(onScanNext).toHaveBeenCalledTimes(1);
   });
 
   it.each<Partial<ScanResult>>([
@@ -551,19 +492,103 @@ describe('ScanResultPanel: Valid auto-reset', () => {
     { status: 'revoked' },
     { status: 'unable_to_verify', reason: 'connection_failed' },
     { status: 'invalid_qr' },
-  ])('never auto-resets on $status', async (overrides) => {
-    const onScanNext = jest.fn();
-    await renderPanel({ scanResult: buildScanResult(overrides), onScanNext });
-    expect(screen.queryByTestId('scan-result-auto-reset')).toBeNull();
-    await advanceSeconds(60);
-    expect(onScanNext).not.toHaveBeenCalled();
+  ])('returns Home after 30 s on $status, with a countdown', async (overrides) => {
+    const onReturnHome = jest.fn();
+    await renderPanel({ scanResult: buildScanResult(overrides), onReturnHome });
+    expect(screen.getByTestId('scan-result-auto-reset')).toBeOnTheScreen();
+    expect(screen.getByText('Returning to Home in 30s')).toBeOnTheScreen();
+    await advanceSeconds(29);
+    expect(onReturnHome).not.toHaveBeenCalled();
+    await advanceSeconds(1);
+    expect(onReturnHome).toHaveBeenCalledTimes(1);
   });
 
-  it('Scan next calls onScanNext on a non-valid status', async () => {
+  it('pauses while unfocused and restarts from full when focus returns', async () => {
+    const onReturnHome = jest.fn();
+    await renderPanel({ onReturnHome });
+    await advanceSeconds(8);
+    await setIsFocused(false);
+    expect(screen.getByText('Paused')).toBeOnTheScreen();
+    await advanceSeconds(60);
+    expect(onReturnHome).not.toHaveBeenCalled();
+
+    await setIsFocused(true);
+    expect(screen.getByText('Returning to Home in 10s')).toBeOnTheScreen();
+    await advanceSeconds(9);
+    expect(onReturnHome).not.toHaveBeenCalled();
+    await advanceSeconds(1);
+    expect(onReturnHome).toHaveBeenCalledTimes(1);
+  });
+
+  it('stops counting as soon as Emergency details is pressed, before the blur arrives', async () => {
+    const onReturnHome = jest.fn();
+    await renderPanel({ onReturnHome });
+    await advanceSeconds(8);
+    await fireEvent.press(screen.getByTestId('scan-result-emergency-contact'));
+    await advanceSeconds(1.5);
+    expect(onReturnHome).not.toHaveBeenCalled();
+
+    // The ICE screen opens (blur), stays open, and is closed again (focus): the countdown restarts.
+    await setIsFocused(false);
+    await advanceSeconds(60);
+    expect(onReturnHome).not.toHaveBeenCalled();
+    await setIsFocused(true);
+    await advanceSeconds(9);
+    expect(onReturnHome).not.toHaveBeenCalled();
+    await advanceSeconds(1);
+    expect(onReturnHome).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not freeze the countdown if the emergency push never blurs the panel', async () => {
+    const onReturnHome = jest.fn();
+    await renderPanel({ onReturnHome });
+    await fireEvent.press(screen.getByTestId('scan-result-emergency-contact'));
+    await advanceSeconds(1.5);
+
+    // The safety timeout (2 s) releases the press; the countdown carries on and the button works.
+    await advanceSeconds(10.5);
+    expect(onReturnHome).toHaveBeenCalledTimes(1);
+    await fireEvent.press(screen.getByTestId('scan-result-emergency-contact'));
+    expect(mockRouter.push).toHaveBeenCalledTimes(2);
+  });
+
+  it('pauses while the user touches the panel', async () => {
+    const onReturnHome = jest.fn();
+    await renderPanel({ onReturnHome });
+    const panel = screen.getByTestId('scan-result-panel');
+    await fireEvent(panel, 'touchStart');
+    await advanceSeconds(60);
+    expect(onReturnHome).not.toHaveBeenCalled();
+    await fireEvent(panel, 'touchEnd');
+    await advanceSeconds(10);
+    expect(onReturnHome).toHaveBeenCalledTimes(1);
+  });
+
+  it('Next Scan calls onScanNext only, and records activity', async () => {
     const onScanNext = jest.fn();
-    await renderPanel({ scanResult: buildScanResult({ status: 'expired' }), onScanNext });
+    const onReturnHome = jest.fn();
+    await renderPanel({
+      scanResult: buildScanResult({ status: 'expired' }),
+      onScanNext,
+      onReturnHome,
+    });
+    recordAppActivityMock.mockClear();
     await fireEvent.press(screen.getByTestId('scan-result-scan-next'));
+    expect(screen.getByText('Next Scan')).toBeOnTheScreen();
     expect(onScanNext).toHaveBeenCalledTimes(1);
+    expect(onReturnHome).not.toHaveBeenCalled();
+    expect(recordAppActivityMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('Home calls onReturnHome only, and records activity', async () => {
+    const onScanNext = jest.fn();
+    const onReturnHome = jest.fn();
+    await renderPanel({ onScanNext, onReturnHome });
+    recordAppActivityMock.mockClear();
+    await fireEvent.press(screen.getByTestId('scan-result-home'));
+    expect(onReturnHome).toHaveBeenCalledTimes(1);
+    expect(onScanNext).not.toHaveBeenCalled();
+    expect(recordAppActivityMock).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -603,7 +628,7 @@ describe('ScanResultPanel: feedback, activity and announcement', () => {
     });
     expect(announceForAccessibilitySpy).toHaveBeenCalledTimes(1);
     expect(announceForAccessibilitySpy).toHaveBeenCalledWith(
-      'Valid. Alex Morgan. Membership valid until 31 Dec 2027. Verified offline. Tap Scan next to continue.',
+      'Valid. Alex Morgan. Membership valid until 31 Dec 2027. Verified offline. Tap Next Scan to continue, or Home to leave.',
     );
   });
 
@@ -612,7 +637,7 @@ describe('ScanResultPanel: feedback, activity and announcement', () => {
       scanResult: buildScanResult({ status: 'revoked', tagReason: 'rider_cancelled' }),
     });
     expect(announceForAccessibilitySpy).toHaveBeenCalledWith(
-      'Revoked. Alex Morgan. Rider cancelled.',
+      'Revoked. Alex Morgan. Rider cancelled. Tap Next Scan to continue, or Home to leave.',
     );
   });
 
@@ -625,36 +650,41 @@ describe('ScanResultPanel: feedback, activity and announcement', () => {
 });
 
 describe('ScanResultPanel: screen reader on (VoiceOver/TalkBack)', () => {
-  it('does not auto-reset Valid and asks the user to tap Scan next', async () => {
-    isScreenReaderEnabledSpy.mockResolvedValue(true);
-    const onScanNext = jest.fn();
-    await renderPanel({ onScanNext });
-    await act(async () => undefined);
+  it.each<Partial<ScanResult>>([{ status: 'valid' }, { status: 'expired' }])(
+    'does not auto-return $status and asks the user to tap Next Scan or Home',
+    async (overrides) => {
+      isScreenReaderEnabledSpy.mockResolvedValue(true);
+      const onScanNext = jest.fn();
+      const onReturnHome = jest.fn();
+      await renderPanel({ scanResult: buildScanResult(overrides), onScanNext, onReturnHome });
+      await act(async () => undefined);
 
-    expect(screen.getByText('Tap Scan next to continue.')).toBeOnTheScreen();
-    expect(screen.queryByTestId('scan-result-auto-reset')).toBeNull();
-    await advanceSeconds(60);
-    expect(onScanNext).not.toHaveBeenCalled();
+      expect(screen.getByText('Tap Next Scan to continue, or Home to leave.')).toBeOnTheScreen();
+      expect(screen.queryByTestId('scan-result-auto-reset')).toBeNull();
+      await advanceSeconds(120);
+      expect(onReturnHome).not.toHaveBeenCalled();
+      expect(onScanNext).not.toHaveBeenCalled();
 
-    await fireEvent.press(screen.getByTestId('scan-result-scan-next'));
-    expect(onScanNext).toHaveBeenCalledTimes(1);
-  });
+      await fireEvent.press(screen.getByTestId('scan-result-scan-next'));
+      expect(onScanNext).toHaveBeenCalledTimes(1);
+    },
+  );
 
-  it('stops the countdown when the screen reader turns on, and restarts it from 3 when it turns off', async () => {
-    const onScanNext = jest.fn();
-    await renderPanel({ onScanNext });
-    await advanceSeconds(2);
+  it('stops the countdown when the screen reader turns on, and restarts it from full when it turns off', async () => {
+    const onReturnHome = jest.fn();
+    await renderPanel({ onReturnHome });
+    await advanceSeconds(8);
 
     await setScreenReaderEnabled(true);
-    expect(screen.getByText('Tap Scan next to continue.')).toBeOnTheScreen();
-    await advanceSeconds(30);
-    expect(onScanNext).not.toHaveBeenCalled();
+    expect(screen.getByText('Tap Next Scan to continue, or Home to leave.')).toBeOnTheScreen();
+    await advanceSeconds(60);
+    expect(onReturnHome).not.toHaveBeenCalled();
 
     await setScreenReaderEnabled(false);
-    expect(screen.getByText('Resuming in 3s')).toBeOnTheScreen();
-    expect(screen.queryByText('Tap Scan next to continue.')).toBeNull();
-    await advanceSeconds(3);
-    expect(onScanNext).toHaveBeenCalledTimes(1);
+    expect(screen.getByText('Returning to Home in 10s')).toBeOnTheScreen();
+    expect(screen.queryByText('Tap Next Scan to continue, or Home to leave.')).toBeNull();
+    await advanceSeconds(10);
+    expect(onReturnHome).toHaveBeenCalledTimes(1);
   });
 
   it('subscribes to screenReaderChanged and unsubscribes on unmount', async () => {

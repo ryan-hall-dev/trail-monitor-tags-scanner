@@ -6,8 +6,10 @@
 // - demo builds: ordinary links pass through unchanged (also guarded by Stack.Protected).
 // `debug/...` links:
 // - release / development builds: always redirected to `/`, never processed;
-// - demo builds only: `debug/scan?payload=<64 hex or fixture key>` feeds the payload into the Scan
-//   screen's pipeline, and only while the unlocked tabs are showing (rejected to `/` otherwise);
+// - demo builds only: `debug/scan?payload=<64 hex or fixture key>` feeds the payload into the
+//   camera screen's pipeline (`/scan`) and returns null (stay on the camera). It only reaches an
+//   already-mounted camera (on Home it is logged as scanner_not_mounted and redirected to `/`), and
+//   only while the app is unlocked (rejected to `/` otherwise);
 //   `debug/scenario`, `debug/authenticator` and `debug/lock` (src/features/demo-controls) flip the
 //   fake backend / fake authenticator or lock the app on any screen, then return null (stay on the
 //   current screen; `/` for the launch link). Invalid ones are rejected to `/`. None can unlock.

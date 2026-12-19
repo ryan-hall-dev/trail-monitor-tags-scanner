@@ -1,5 +1,5 @@
 // Onboarding step 3 (plan task 4b.1): the first roster download, the camera permission, then
-// "Start scanning" ends the onboarding (the root gate moves to the tabs).
+// "Start scanning" ends the onboarding (the root gate moves to the tabs, landing on Home).
 //
 // A failed first download offers Retry plus an explicit "Continue anyway (online lookups only)":
 // a marshal at a trailhead with poor signal must still be able to start, and every later sync

@@ -1,13 +1,22 @@
-// The Scan screen: exactly the 7 elements, camera states, torch, keep-awake and the scan pipeline
-// (duplicate filter → recordAppActivity → verifyScan → result panel), incl. its error handling.
-// The result panel (task 4b.2b) is replaced by a stand-in exposing its callbacks.
+// The camera screen: its elements (Home button instead of the count), camera states, torch,
+// keep-awake, the scan pipeline (duplicate filter → recordAppActivity → verifyScan → result panel)
+// incl. its error handling, the damaged-tag hint, the 60 s idle return and the `/scan` route's
+// navigation. The result panel is replaced by a stand-in exposing its callbacks.
 import { act, fireEvent, screen, within } from '@testing-library/react-native';
 import { CameraView } from 'expo-camera';
 import { useKeepAwake } from 'expo-keep-awake';
 import type { ReactElement } from 'react';
+import { Stack, router } from 'expo-router';
+import {
+  act as routerAct,
+  fireEvent as routerFireEvent,
+  renderRouter,
+  screen as routerScreen,
+} from 'expo-router/testing-library';
 import { AccessibilityInfo, Linking } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import ScanRoute from '../../../app/scan';
 import { DeviceRevokedError, RequestCancelledError } from '../../../src/api/errors';
 import type { ScanResult, ScanStatus } from '../../../src/domain/types';
 import {
@@ -18,9 +27,15 @@ import {
   SCANNER_CONTENT_TEST_ID,
   SCANNER_KEEP_AWAKE_TAG,
   ScannerScreen,
-  TODAY_SCAN_COUNT_TEST_ID,
+  DAMAGED_TAG_HINT_MESSAGE,
+  SCAN_HINT_TEST_ID,
+  SCANNER_HOME_BUTTON_TEST_ID,
   VERIFICATION_FAILED_MESSAGE,
 } from '../../../src/features/scanner/ScannerScreen';
+import {
+  CAMERA_HINT_SECONDS,
+  CAMERA_IDLE_RETURN_SECONDS,
+} from '../../../src/features/scanner/useCameraIdleTimers';
 import { checkIsCameraAvailable } from '../../../src/features/scanner/cameraAvailability';
 import { emitSimulatedScan } from '../../../src/features/scanner/simulateScanBus';
 import { createDuplicateScanFilter } from '../../../src/scan/duplicateFilter';
@@ -29,7 +44,6 @@ import { recordAppActivity } from '../../../src/session/appLock';
 import { getAuthenticationCredentials, wipeDevice } from '../../../src/session/deviceSession';
 import { resetSessionStoreForTests, sessionStore } from '../../../src/session/sessionStore';
 import { hydrateAppSettingsFromStorage, useAppSettings } from '../../../src/settings/settingsStore';
-import { getTodayStats } from '../../../src/storage/historyRepository';
 import { CAMERA_VIEW_TEST_ID, cameraMock } from '../../../test-support/cameraMock';
 import { pinDateOnly } from '../../../test-support/pinDateOnly';
 import { ThemeProvider } from '../../../src/theme/ThemeProvider';
@@ -37,16 +51,12 @@ import { SEMANTIC_COLORS } from '../../../src/theme/tokens';
 import { renderWithTheme, TEST_SAFE_AREA_METRICS } from '../../components/renderWithTheme';
 
 const mockSyncNow = jest.fn(() => Promise.resolve('synced'));
-const mockMidnightResetListeners: (() => void)[] = [];
 const mockApiClient = { marker: 'scanner-test-api-client' };
 const mockShouldIgnoreDuplicateScan = jest.fn();
 const mockAllowPayloadAgain = jest.fn();
 
 jest.mock('../../../src/app-shell/AppShellProvider', () => ({
   useRosterSync: () => ({ syncNow: mockSyncNow }),
-  useMidnightResetSubscription: (listener: () => void) => {
-    mockMidnightResetListeners.push(listener);
-  },
 }));
 jest.mock('../../../src/features/scan-result/ScanResultPanel', () => {
   const { Pressable, Text, View } = jest.requireActual('react-native');
@@ -55,6 +65,7 @@ jest.mock('../../../src/features/scan-result/ScanResultPanel', () => {
       scanResult: ScanResult;
       historyId: string;
       onScanNext: () => void;
+      onReturnHome: () => void;
       onSyncNow?: () => void;
       rosterLastSyncedAt?: string;
     }) => (
@@ -62,7 +73,10 @@ jest.mock('../../../src/features/scan-result/ScanResultPanel', () => {
         <Text>{`Roster last synced ${props.rosterLastSyncedAt ?? 'never'}`}</Text>
         <Text>{`Result ${props.scanResult.status} ${props.historyId}`}</Text>
         <Pressable accessibilityRole="button" onPress={props.onScanNext}>
-          <Text>Scan next</Text>
+          <Text>Next Scan</Text>
+        </Pressable>
+        <Pressable accessibilityRole="button" onPress={props.onReturnHome}>
+          <Text>Return home from result</Text>
         </Pressable>
         <Pressable accessibilityRole="button" onPress={props.onSyncNow}>
           <Text>Sync now from result</Text>
@@ -92,7 +106,6 @@ jest.mock('../../../src/session/deviceSession', () => ({
   wipeDevice: jest.fn(),
 }));
 jest.mock('../../../src/session/appLock', () => ({ recordAppActivity: jest.fn() }));
-jest.mock('../../../src/storage/historyRepository', () => ({ getTodayStats: jest.fn() }));
 jest.mock('../../../src/api/createApiClient', () => ({
   getSharedApiClient: () => mockApiClient,
 }));
@@ -101,7 +114,6 @@ jest.mock('../../../src/feedback/scanFeedback', () => ({
 }));
 
 const verifyScanMock = jest.mocked(verifyScan);
-const getTodayStatsMock = jest.mocked(getTodayStats);
 const checkIsCameraAvailableMock = jest.mocked(checkIsCameraAvailable);
 const wipeDeviceMock = jest.mocked(wipeDevice);
 const recordAppActivityMock = jest.mocked(recordAppActivity);
@@ -119,20 +131,6 @@ const LAST_SYNCED_AT = new Date(2026, 11, 16, 9, 40).toISOString();
 const ROSTER_VALID_UNTIL = new Date(2026, 11, 17, 0, 0).toISOString();
 const originalDemoMode = process.env.EXPO_PUBLIC_DEMO_MODE;
 
-function buildTodayStats(totalScanCount: number) {
-  return {
-    totalScanCount,
-    scanCountByStatus: {
-      valid: totalScanCount,
-      expired: 0,
-      revoked: 0,
-      unable_to_verify: 0,
-      invalid_qr: 0,
-    },
-    uniqueRiderCount: totalScanCount,
-  };
-}
-
 function buildVerifiedScan(historyId = 'history-row-1', status: ScanStatus = 'valid') {
   return {
     historyId,
@@ -145,7 +143,7 @@ async function renderScanner({ isScreenFocused = true } = {}) {
     <ScannerScreen isScreenFocused={isScreenFocused} />,
     'light',
   );
-  // Let the camera availability check and today's stats settle.
+  // Let the camera availability check settle.
   await act(async () => undefined);
   return renderResult;
 }
@@ -174,7 +172,6 @@ function getLatestCameraViewProps() {
 beforeEach(() => {
   pinDateOnly(PINNED_NOW);
   jest.clearAllMocks();
-  mockMidnightResetListeners.length = 0;
   resetSessionStoreForTests();
   sessionStore.setState({
     activationState: 'activated',
@@ -189,7 +186,6 @@ beforeEach(() => {
   hydrateAppSettingsFromStorage();
   useAppSettings.getState().updateSetting('keepAwakeEnabled', false);
   checkIsCameraAvailableMock.mockResolvedValue(true);
-  getTodayStatsMock.mockResolvedValue(buildTodayStats(3));
   jest.mocked(getAuthenticationCredentials).mockResolvedValue(TEST_CREDENTIALS);
   wipeDeviceMock.mockResolvedValue();
   verifyScanMock.mockResolvedValue(buildVerifiedScan());
@@ -219,7 +215,7 @@ afterEach(() => {
 });
 
 describe('ScannerScreen elements', () => {
-  it('shows exactly the 7 scanner elements', async () => {
+  it('shows the scanner elements (no count card)', async () => {
     await renderScanner();
 
     expect(screen.getByText(CLUB_NAME)).toBeOnTheScreen();
@@ -230,9 +226,9 @@ describe('ScannerScreen elements', () => {
       screen.getByTestId(SCAN_FRAME_TEST_ID, { includeHiddenElements: true }),
     ).toBeOnTheScreen();
     expect(screen.getByRole('switch', { name: 'Torch' })).toBeOnTheScreen();
-    expect(await screen.findByLabelText('3 scans today')).toBeOnTheScreen();
-    // The only buttons/switches are the manual sync and the torch.
-    expect(screen.getAllByRole('button')).toHaveLength(1);
+    expect(screen.getByTestId(SCANNER_HOME_BUTTON_TEST_ID)).toBeOnTheScreen();
+    // The only buttons/switches are the manual sync, Home and the torch.
+    expect(screen.getAllByRole('button')).toHaveLength(2);
     expect(screen.getAllByRole('switch')).toHaveLength(1);
   });
 
@@ -264,7 +260,13 @@ describe('ScannerScreen elements', () => {
     expect(mockSyncNow).toHaveBeenCalledWith('manual');
   });
 
-  it('keeps the VoiceOver screen title for the tab', async () => {
+  it('has no today-count card (it lives on Home)', async () => {
+    await renderScanner();
+    expect(screen.queryByTestId('today-scan-count')).toBeNull();
+    expect(screen.queryByText(/scans? today/)).toBeNull();
+  });
+
+  it('keeps the VoiceOver screen title', async () => {
     await renderScanner();
     expect(screen.getByRole('header', { name: 'Scan' })).toBeOnTheScreen();
   });
@@ -272,45 +274,6 @@ describe('ScannerScreen elements', () => {
   it('scans only QR codes', async () => {
     await renderScanner();
     expect(getLatestCameraViewProps().barcodeScannerSettings).toEqual({ barcodeTypes: ['qr'] });
-  });
-});
-
-describe("ScannerScreen today's count", () => {
-  it('uses the singular for one scan', async () => {
-    getTodayStatsMock.mockResolvedValue(buildTodayStats(1));
-    await renderScanner();
-    expect(await screen.findByLabelText('1 scan today')).toBeOnTheScreen();
-  });
-
-  it('refreshes after each scan', async () => {
-    await renderScanner();
-    await screen.findByLabelText('3 scans today');
-    getTodayStatsMock.mockResolvedValue(buildTodayStats(4));
-
-    await scanCode(TAG_PAYLOAD);
-
-    // Behind the result overlay, so hidden from accessibility until Scan next.
-    expect(
-      await screen.findByLabelText('4 scans today', { includeHiddenElements: true }),
-    ).toBeOnTheScreen();
-  });
-
-  it('refreshes after the midnight clear', async () => {
-    await renderScanner();
-    await screen.findByLabelText('3 scans today');
-    getTodayStatsMock.mockResolvedValue(buildTodayStats(0));
-
-    await act(async () => {
-      mockMidnightResetListeners.at(-1)?.();
-    });
-
-    expect(await screen.findByLabelText('0 scans today')).toBeOnTheScreen();
-  });
-
-  it('still renders when the stats cannot be loaded', async () => {
-    getTodayStatsMock.mockRejectedValue(new Error('database closed'));
-    await renderScanner();
-    expect(screen.getByTestId(TODAY_SCAN_COUNT_TEST_ID)).toHaveAccessibleName('Scans today');
   });
 });
 
@@ -351,7 +314,6 @@ describe('ScannerScreen camera states', () => {
     expect(screen.getByText(CLUB_NAME)).toBeOnTheScreen();
     expect(screen.getByLabelText('Online')).toBeOnTheScreen();
     expect(screen.getByRole('button', { name: /^Sync now/ })).toBeOnTheScreen();
-    expect(await screen.findByLabelText('3 scans today')).toBeOnTheScreen();
   });
 
   it('switches to the no-camera state when the preview fails to mount', async () => {
@@ -365,7 +327,7 @@ describe('ScannerScreen camera states', () => {
     expect(screen.queryByTestId(CAMERA_VIEW_TEST_ID)).toBeNull();
   });
 
-  it('does not run the camera while the tab is not focused', async () => {
+  it('does not run the camera while the screen is not focused', async () => {
     await renderScanner({ isScreenFocused: false });
     expect(screen.queryByTestId(CAMERA_VIEW_TEST_ID)).toBeNull();
     expect(screen.getByText(CLUB_NAME)).toBeOnTheScreen();
@@ -387,7 +349,7 @@ describe('ScannerScreen torch', () => {
     expect(getLatestCameraViewProps().enableTorch).toBe(false);
   });
 
-  it('turns the torch off when the tab loses focus', async () => {
+  it('turns the torch off when the screen loses focus', async () => {
     const { rerender } = await renderScanner();
     await fireEvent.press(screen.getByRole('switch', { name: 'Torch' }));
 
@@ -411,7 +373,7 @@ describe('ScannerScreen keep-awake', () => {
     expect(useKeepAwakeMock).not.toHaveBeenCalled();
   });
 
-  it('does not keep the screen awake while another tab shows', async () => {
+  it('does not keep the screen awake while another screen shows', async () => {
     useAppSettings.getState().updateSetting('keepAwakeEnabled', true);
     await renderScanner({ isScreenFocused: false });
     expect(useKeepAwakeMock).not.toHaveBeenCalled();
@@ -473,9 +435,9 @@ describe('ScannerScreen scan flow', () => {
     expect(hiddenScannerContent.props.accessibilityElementsHidden).toBe(true);
     expect(hiddenScannerContent.props.importantForAccessibility).toBe('no-hide-descendants');
     expect(screen.queryByRole('switch', { name: 'Torch' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Scan next' })).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Next Scan' })).toBeOnTheScreen();
 
-    await fireEvent.press(screen.getByRole('button', { name: 'Scan next' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Next Scan' }));
     expect(screen.getByTestId(SCANNER_CONTENT_TEST_ID)).toBeOnTheScreen();
     expect(screen.getByRole('switch', { name: 'Torch' })).toBeOnTheScreen();
   });
@@ -495,14 +457,14 @@ describe('ScannerScreen scan flow', () => {
     expect(within(resultOverlay).queryByLabelText('Online')).toBeNull();
   });
 
-  it('shows the result full-screen and resumes scanning on Scan next', async () => {
+  it('shows the result full-screen and resumes scanning on Next Scan', async () => {
     await renderScanner();
     await scanCode(TAG_PAYLOAD);
 
     expect(await screen.findByText('Result valid history-row-1')).toBeOnTheScreen();
     expect(getLatestCameraViewProps().onBarcodeScanned).toBeUndefined();
 
-    await fireEvent.press(screen.getByRole('button', { name: 'Scan next' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Next Scan' }));
 
     expect(screen.queryByTestId('mock-scan-result-panel')).toBeNull();
     verifyScanMock.mockResolvedValue(buildVerifiedScan('history-row-2'));
@@ -523,7 +485,7 @@ describe('ScannerScreen scan flow', () => {
   it('ignores the same code scanned again within 10 s', async () => {
     await renderScanner();
     await scanCode(TAG_PAYLOAD);
-    await fireEvent.press(await screen.findByRole('button', { name: 'Scan next' }));
+    await fireEvent.press(await screen.findByRole('button', { name: 'Next Scan' }));
 
     await scanCode(`${TAG_PAYLOAD}\n`);
 
@@ -653,11 +615,11 @@ describe('ScannerScreen retrying the same tag (duplicate filter)', () => {
     expect(verifyScanMock).toHaveBeenCalledTimes(2);
   });
 
-  it('accepts the same tag again after Scan next on an Unable to verify result', async () => {
+  it('accepts the same tag again after Next Scan on an Unable to verify result', async () => {
     verifyScanMock.mockResolvedValueOnce(buildVerifiedScan('history-row-1', 'unable_to_verify'));
     await renderScanner();
     await scanCode(TAG_PAYLOAD);
-    await fireEvent.press(await screen.findByRole('button', { name: 'Scan next' }));
+    await fireEvent.press(await screen.findByRole('button', { name: 'Next Scan' }));
 
     verifyScanMock.mockResolvedValueOnce(buildVerifiedScan('history-row-2'));
     await scanCode(TAG_PAYLOAD);
@@ -667,12 +629,12 @@ describe('ScannerScreen retrying the same tag (duplicate filter)', () => {
   });
 
   it.each<ScanStatus>(['invalid_qr', 'expired', 'revoked'])(
-    'still ignores the same tag for 10 s after Scan next on a %s result',
+    'still ignores the same tag for 10 s after Next Scan on a %s result',
     async (status) => {
       verifyScanMock.mockResolvedValueOnce(buildVerifiedScan('history-row-1', status));
       await renderScanner();
       await scanCode(TAG_PAYLOAD);
-      await fireEvent.press(await screen.findByRole('button', { name: 'Scan next' }));
+      await fireEvent.press(await screen.findByRole('button', { name: 'Next Scan' }));
       await scanCode(TAG_PAYLOAD);
 
       expect(verifyScanMock).toHaveBeenCalledTimes(1);
@@ -690,10 +652,10 @@ describe('ScannerScreen retrying the same tag (duplicate filter)', () => {
     expect(mockSyncNow).toHaveBeenCalledWith('manual');
   });
 
-  it('still ignores the same tag for 10 s after a Valid result (Scan next or auto-reset)', async () => {
+  it('still ignores the same tag for 10 s after a Valid result (Next Scan or auto-reset)', async () => {
     await renderScanner();
     await scanCode(TAG_PAYLOAD);
-    await fireEvent.press(await screen.findByRole('button', { name: 'Scan next' }));
+    await fireEvent.press(await screen.findByRole('button', { name: 'Next Scan' }));
 
     await scanCode(TAG_PAYLOAD);
 
@@ -790,5 +752,253 @@ describe('ScannerScreen demo simulate-scan', () => {
 
     expect(emitSimulatedScan(TAG_PAYLOAD)).toBe(false);
     expect(verifyScanMock).not.toHaveBeenCalled();
+  });
+});
+
+// Timers are faked (Date too) but promises and microtasks stay real, so async rendering settles.
+function useFakeTimersKeepingMicrotasks() {
+  jest.useFakeTimers({
+    now: PINNED_NOW,
+    doNotFake: [
+      'nextTick',
+      'queueMicrotask',
+      'setImmediate',
+      'clearImmediate',
+      'requestAnimationFrame',
+      'cancelAnimationFrame',
+      'performance',
+    ],
+  });
+}
+
+async function advanceSeconds(seconds: number) {
+  await act(async () => {
+    jest.advanceTimersByTime(seconds * 1000);
+  });
+}
+
+describe('ScannerScreen damaged-tag hint', () => {
+  let announceForAccessibilitySpy: jest.SpyInstance;
+
+  beforeEach(() => {
+    useFakeTimersKeepingMicrotasks();
+    announceForAccessibilitySpy = jest
+      .spyOn(AccessibilityInfo, 'announceForAccessibility')
+      .mockImplementation(() => undefined);
+    jest.spyOn(AccessibilityInfo, 'isScreenReaderEnabled').mockResolvedValue(false);
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it('shows the hint after 8 s without a decode, in the status box style, announced once', async () => {
+    await renderScanner();
+    await advanceSeconds(CAMERA_HINT_SECONDS - 1);
+    expect(screen.queryByTestId(SCAN_HINT_TEST_ID)).toBeNull();
+
+    await advanceSeconds(1);
+
+    const hint = screen.getByTestId(SCAN_HINT_TEST_ID);
+    expect(
+      within(hint).getByText("Can't read the tag? It may be damaged. Ask the club."),
+    ).toBeOnTheScreen();
+    expect(DAMAGED_TAG_HINT_MESSAGE).toBe("Can't read the tag? It may be damaged. Ask the club.");
+    expect(hint).toHaveStyle({ backgroundColor: SEMANTIC_COLORS.light.headerBackground });
+    await advanceSeconds(5);
+    expect(announceForAccessibilitySpy).toHaveBeenCalledTimes(1);
+    expect(announceForAccessibilitySpy).toHaveBeenCalledWith(DAMAGED_TAG_HINT_MESSAGE);
+  });
+
+  it('clears on the next decode and starts counting again', async () => {
+    await renderScanner();
+    await advanceSeconds(CAMERA_HINT_SECONDS);
+    expect(screen.getByTestId(SCAN_HINT_TEST_ID)).toBeOnTheScreen();
+
+    await scanCode(TAG_PAYLOAD);
+    expect(screen.queryByTestId(SCAN_HINT_TEST_ID)).toBeNull();
+  });
+
+  it('does not run while a result shows, and restarts from zero after Next Scan', async () => {
+    await renderScanner();
+    await advanceSeconds(CAMERA_HINT_SECONDS - 1);
+    await scanCode(TAG_PAYLOAD);
+    await advanceSeconds(CAMERA_HINT_SECONDS * 2);
+    expect(screen.queryByTestId(SCAN_HINT_TEST_ID)).toBeNull();
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Next Scan' }));
+    await advanceSeconds(CAMERA_HINT_SECONDS - 1);
+    expect(screen.queryByTestId(SCAN_HINT_TEST_ID)).toBeNull();
+    await advanceSeconds(1);
+    expect(screen.getByTestId(SCAN_HINT_TEST_ID)).toBeOnTheScreen();
+  });
+
+  it('counts a duplicate-filtered repeat as a decode', async () => {
+    await renderScanner();
+    await scanCode(TAG_PAYLOAD);
+    await fireEvent.press(await screen.findByRole('button', { name: 'Next Scan' }));
+    await advanceSeconds(CAMERA_HINT_SECONDS - 1);
+
+    await scanCode(TAG_PAYLOAD);
+    await advanceSeconds(CAMERA_HINT_SECONDS - 1);
+
+    expect(screen.queryByTestId(SCAN_HINT_TEST_ID)).toBeNull();
+    expect(verifyScanMock).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['the camera is unavailable', () => checkIsCameraAvailableMock.mockResolvedValue(false), true],
+    [
+      'the permission is denied',
+      () => cameraMock.setPermission({ current: cameraMock.buildPermissionResponse('denied') }),
+      true,
+    ],
+    [
+      'the permission is undetermined',
+      () =>
+        cameraMock.setPermission({ current: cameraMock.buildPermissionResponse('undetermined') }),
+      true,
+    ],
+    ['the screen is not focused', () => undefined, false],
+  ])('never shows the hint while %s', async (_description, arrange, isScreenFocused) => {
+    arrange();
+    await renderScanner({ isScreenFocused });
+
+    await advanceSeconds(CAMERA_IDLE_RETURN_SECONDS - 1);
+
+    expect(screen.queryByTestId(SCAN_HINT_TEST_ID)).toBeNull();
+  });
+});
+
+describe('ScannerScreen /scan route navigation', () => {
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  let isScreenReaderOn = false;
+
+  function RootLayout() {
+    return (
+      <SafeAreaProvider initialMetrics={TEST_SAFE_AREA_METRICS}>
+        <ThemeProvider>
+          <Stack screenOptions={{ headerShown: false }} />
+        </ThemeProvider>
+      </SafeAreaProvider>
+    );
+  }
+
+  async function openScanFromHome() {
+    await renderRouter(
+      { _layout: RootLayout, index: () => null, scan: ScanRoute },
+      { initialUrl: '/' },
+    );
+    await routerAct(async () => router.navigate('/scan'));
+    await routerAct(async () => undefined);
+    expect(routerScreen).toHavePathname('/scan');
+  }
+
+  beforeEach(() => {
+    useFakeTimersKeepingMicrotasks();
+    isScreenReaderOn = false;
+    jest
+      .spyOn(AccessibilityInfo, 'isScreenReaderEnabled')
+      .mockImplementation(() => Promise.resolve(isScreenReaderOn));
+  });
+
+  it('the Home button pops the camera: Home is the only entry left', async () => {
+    await openScanFromHome();
+
+    await routerFireEvent.press(routerScreen.getByTestId(SCANNER_HOME_BUTTON_TEST_ID));
+
+    expect(routerScreen).toHavePathname('/');
+    expect(router.canGoBack()).toBe(false);
+  });
+
+  it('the result panel Home button returns Home with no stacked Homes', async () => {
+    await openScanFromHome();
+    await routerAct(async () => {
+      cameraMock.simulateBarcodeScanned(TAG_PAYLOAD);
+    });
+
+    await routerFireEvent.press(
+      await routerScreen.findByRole('button', { name: 'Return home from result' }),
+    );
+
+    expect(routerScreen).toHavePathname('/');
+    expect(router.canGoBack()).toBe(false);
+  });
+
+  it('returns Home after 60 s idle with no stacked Homes', async () => {
+    await openScanFromHome();
+
+    await routerAct(async () => {
+      jest.advanceTimersByTime((CAMERA_IDLE_RETURN_SECONDS - 1) * 1000);
+    });
+    expect(routerScreen).toHavePathname('/scan');
+    await routerAct(async () => {
+      jest.advanceTimersByTime(1000);
+    });
+
+    expect(routerScreen).toHavePathname('/');
+    expect(router.canGoBack()).toBe(false);
+  });
+
+  it('a touch or the torch restarts the 60 s idle countdown', async () => {
+    await openScanFromHome();
+    await routerAct(async () => {
+      jest.advanceTimersByTime((CAMERA_IDLE_RETURN_SECONDS - 1) * 1000);
+    });
+
+    await routerFireEvent.press(routerScreen.getByRole('switch', { name: 'Torch' }));
+    await routerAct(async () => {
+      jest.advanceTimersByTime((CAMERA_IDLE_RETURN_SECONDS - 1) * 1000);
+    });
+    expect(routerScreen).toHavePathname('/scan');
+
+    await routerFireEvent(routerScreen.getByTestId(SCANNER_CONTENT_TEST_ID), 'touchStartCapture');
+    await routerAct(async () => {
+      jest.advanceTimersByTime((CAMERA_IDLE_RETURN_SECONDS - 1) * 1000);
+    });
+    expect(routerScreen).toHavePathname('/scan');
+  });
+
+  it('does not return Home on its own while a result shows', async () => {
+    await openScanFromHome();
+    await routerAct(async () => {
+      cameraMock.simulateBarcodeScanned(TAG_PAYLOAD);
+    });
+    await routerScreen.findByText('Result valid history-row-1');
+
+    await routerAct(async () => {
+      jest.advanceTimersByTime(CAMERA_IDLE_RETURN_SECONDS * 2 * 1000);
+    });
+
+    expect(routerScreen).toHavePathname('/scan');
+  });
+
+  it('a touch on the result panel does not start the idle return', async () => {
+    await openScanFromHome();
+    await routerAct(async () => {
+      cameraMock.simulateBarcodeScanned(TAG_PAYLOAD);
+    });
+    await routerScreen.findByText('Result valid history-row-1');
+
+    await routerFireEvent(routerScreen.getByTestId('mock-scan-result-panel'), 'touchStartCapture');
+    await routerAct(async () => {
+      jest.advanceTimersByTime(CAMERA_IDLE_RETURN_SECONDS * 2 * 1000);
+    });
+
+    expect(routerScreen).toHavePathname('/scan');
+  });
+
+  it('does not return Home on its own with a screen reader on', async () => {
+    isScreenReaderOn = true;
+    await openScanFromHome();
+
+    await routerAct(async () => {
+      jest.advanceTimersByTime(CAMERA_IDLE_RETURN_SECONDS * 2 * 1000);
+    });
+
+    expect(routerScreen).toHavePathname('/scan');
   });
 });

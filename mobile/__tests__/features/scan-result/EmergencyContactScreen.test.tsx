@@ -304,7 +304,7 @@ describe('EmergencyContactScreen', () => {
     expect(recordAppActivityMock).toHaveBeenCalled();
   });
 
-  it('Back falls back to the Scan tab when there is no history to pop', async () => {
+  it('Back falls back to Home when there is no history to pop', async () => {
     mockRouter.canGoBack.mockReturnValue(false);
     await renderLoadedScreen(null);
     await fireEvent.press(screen.getByTestId('emergency-back'));

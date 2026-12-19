@@ -1,5 +1,5 @@
-// Today's scan count for the Scan screen's stat card (from history, device-only). Reloaded on mount,
-// after each scan (via the returned refresh) and after the midnight clear.
+// Today's scan count for Home's stat card (from history, device-only). Reloaded on mount, after the
+// midnight clear and whenever the caller invokes the returned refresh (Home does so on every focus gain).
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { useMidnightResetSubscription } from '../../app-shell/AppShellProvider';

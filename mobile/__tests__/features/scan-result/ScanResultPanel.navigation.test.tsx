@@ -1,5 +1,5 @@
 // Integration check with the real expo-router: the panel lives in a tab, the emergency route is
-// pushed on the root Stack above it, and the Valid countdown must pause until the user comes back.
+// pushed on the root Stack above it (Home tabs, then the `scan` camera route, then emergency), and the auto-return countdown must pause until the user comes back.
 import { Stack, Tabs } from 'expo-router';
 import { act, fireEvent, renderRouter, screen } from 'expo-router/testing-library';
 import { AccessibilityInfo } from 'react-native';
@@ -32,12 +32,14 @@ const VALID_SCAN_RESULT: ScanResult = {
 };
 
 const onScanNext = jest.fn();
+const onReturnHome = jest.fn();
 
 function RootLayout() {
   return (
     <ThemeProvider>
       <Stack screenOptions={{ headerShown: false }}>
         <Stack.Screen name="(tabs)" />
+        <Stack.Screen name="scan" />
         <Stack.Screen name="emergency/[historyId]" />
       </Stack>
     </ThemeProvider>
@@ -52,12 +54,17 @@ function TabsLayout() {
   );
 }
 
-function ScanTabWithResult() {
+function HomeStub() {
+  return null;
+}
+
+function ScanRouteWithResult() {
   return (
     <ScanResultPanel
       scanResult={VALID_SCAN_RESULT}
       historyId={HISTORY_ID}
       onScanNext={onScanNext}
+      onReturnHome={onReturnHome}
     />
   );
 }
@@ -81,28 +88,31 @@ afterEach(() => {
   jest.restoreAllMocks();
 });
 
-it('pauses the Valid countdown while the emergency route is open and restarts it on return', async () => {
+it('pauses the auto-return countdown while the emergency route is open and restarts it on return', async () => {
   await renderRouter(
     {
       _layout: RootLayout,
       '(tabs)/_layout': TabsLayout,
-      '(tabs)/index': ScanTabWithResult,
+      '(tabs)/index': HomeStub,
+      scan: ScanRouteWithResult,
       'emergency/[historyId]': EmergencyContactRoute,
     },
-    { initialUrl: '/' },
+    { initialUrl: '/scan' },
   );
   await advanceSeconds(1);
   await fireEvent.press(screen.getByTestId('scan-result-emergency-contact'));
   expect(screen).toHavePathname(`/emergency/${HISTORY_ID}`);
   expect(await screen.findByText('Jamie Morgan')).toBeOnTheScreen();
 
-  await advanceSeconds(30);
-  expect(onScanNext).not.toHaveBeenCalled();
+  await advanceSeconds(60);
+  expect(onReturnHome).not.toHaveBeenCalled();
 
   await fireEvent.press(screen.getByTestId('emergency-back'));
-  expect(screen).toHavePathname('/');
-  await advanceSeconds(2);
-  expect(onScanNext).not.toHaveBeenCalled();
+  expect(screen).toHavePathname('/scan');
+  // Back restarts from the full 10 s.
+  await advanceSeconds(9);
+  expect(onReturnHome).not.toHaveBeenCalled();
   await advanceSeconds(1);
-  expect(onScanNext).toHaveBeenCalledTimes(1);
+  expect(onReturnHome).toHaveBeenCalledTimes(1);
+  expect(onScanNext).not.toHaveBeenCalled();
 });

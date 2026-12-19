@@ -5,7 +5,13 @@ import { scanStatusAllowsPersonalData } from '../../domain/scanStatusRules';
 import type { ScanResult, TagReason, UnableToVerifyReason } from '../../domain/types';
 import { STATUS_LABELS } from '../../theme/statusPresentation';
 
-export const VALID_AUTO_RESET_SECONDS = 3;
+const VALID_AUTO_RETURN_SECONDS = 10;
+const OTHER_STATUS_AUTO_RETURN_SECONDS = 30;
+
+/** Seconds before the result panel returns to Home: 10 for Valid, 30 for every other status. */
+export function getAutoReturnSeconds(status: ScanResult['status']): number {
+  return status === 'valid' ? VALID_AUTO_RETURN_SECONDS : OTHER_STATUS_AUTO_RETURN_SECONDS;
+}
 
 export type NoPersonalDataNextAction = 'sync_now' | 'scan_next';
 
@@ -161,16 +167,16 @@ export function describePreviouslyScanned(previouslyScannedAt: string): string {
 }
 
 export function describeAutoResetCountdown(secondsRemaining: number): string {
-  return `Resuming in ${secondsRemaining}s`;
+  return `Returning to Home in ${secondsRemaining}s`;
 }
 
-/** Shown instead of the countdown while a screen reader runs: Valid then waits for Scan next. */
-export const SCREEN_READER_SCAN_NEXT_PROMPT = 'Tap Scan next to continue.';
+/** Shown instead of the countdown while a screen reader runs: every result then waits for Next Scan or Home. */
+export const SCREEN_READER_SCAN_NEXT_PROMPT = 'Tap Next Scan to continue, or Home to leave.';
 
 /**
  * VoiceOver announcement: "<Status>. <Rider name>. <detail>." Rider name only where allowed. Only
- * screen reader users hear it, and with a screen reader on Valid does not auto-reset, so Valid ends
- * with the Scan next prompt rather than a countdown.
+ * screen reader users hear it, and with a screen reader on no result auto-resets, so every
+ * announcement ends with the Next Scan prompt rather than a countdown.
  */
 export function buildResultAnnouncement(scanResult: ScanResult): string {
   const announcementParts: string[] = [STATUS_LABELS[scanResult.status]];
@@ -182,8 +188,5 @@ export function buildResultAnnouncement(scanResult: ScanResult): string {
   } else {
     announcementParts.push(getNoPersonalDataExplanation(scanResult).title);
   }
-  const announcement = `${announcementParts.join('. ')}.`;
-  return scanResult.status === 'valid'
-    ? `${announcement} ${SCREEN_READER_SCAN_NEXT_PROMPT}`
-    : announcement;
+  return `${announcementParts.join('. ')}. ${SCREEN_READER_SCAN_NEXT_PROMPT}`;
 }

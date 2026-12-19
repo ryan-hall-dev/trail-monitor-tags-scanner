@@ -150,7 +150,7 @@ describe('Roster ready screen', () => {
       );
       await fireEvent.press(screen.getByRole('button', { name: 'Open Settings' }));
       expect(openSettingsSpy).toHaveBeenCalledTimes(1);
-      // A denied camera never blocks finishing the onboarding; the Scan tab explains it again.
+      // A denied camera never blocks finishing the onboarding; the camera screen explains it again.
       expect(screen.getByRole('button', { name: 'Start scanning' })).toBeEnabled();
       openSettingsSpy.mockRestore();
     });

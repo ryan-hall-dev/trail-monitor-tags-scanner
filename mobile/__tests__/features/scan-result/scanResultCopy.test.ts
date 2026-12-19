@@ -1,7 +1,9 @@
 import type { ScanResult, TagReason } from '../../../src/domain/types';
 import {
   buildResultAnnouncement,
+  describeAutoResetCountdown,
   describeRiderDetailLine,
+  getAutoReturnSeconds,
   getNoPersonalDataExplanation,
 } from '../../../src/features/scan-result/scanResultCopy';
 
@@ -60,7 +62,9 @@ describe('no-personal-data explanations', () => {
       detail: 'This tag isn’t registered with the clubs on this scanner.',
       nextAction: 'scan_next',
     });
-    expect(buildResultAnnouncement(scanResult)).toBe('Invalid QR. Tag not found.');
+    expect(buildResultAnnouncement(scanResult)).toBe(
+      'Invalid QR. Tag not found. Tap Next Scan to continue, or Home to leave.',
+    );
   });
 
   it('keeps the malformed QR title', () => {
@@ -88,4 +92,26 @@ describe('no-personal-data explanations', () => {
     expect(explanation.title).toBe('Not on the offline roster');
     expect(explanation.nextAction).toBe('sync_now');
   });
+});
+
+describe('auto return timing and copy', () => {
+  it('returns Home after 10s on Valid and 30s on every other status', () => {
+    expect(getAutoReturnSeconds('valid')).toBe(10);
+    for (const status of ['expired', 'revoked', 'invalid_qr', 'unable_to_verify'] as const) {
+      expect(getAutoReturnSeconds(status)).toBe(30);
+    }
+  });
+
+  it('words the countdown as returning to Home', () => {
+    expect(describeAutoResetCountdown(7)).toBe('Returning to Home in 7s');
+  });
+
+  it.each(['valid', 'expired', 'revoked', 'invalid_qr', 'unable_to_verify'] as const)(
+    'ends a %s announcement with the Next Scan / Home prompt',
+    (status) => {
+      expect(buildResultAnnouncement(buildScanResult({ status }))).toMatch(
+        /Tap Next Scan to continue, or Home to leave\.$/,
+      );
+    },
+  );
 });

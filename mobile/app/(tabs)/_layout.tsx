@@ -1,4 +1,4 @@
-// The signed-in, unlocked tab bar (DESIGN.md section 8): Scan, History, Settings. Selected tab =
+// The signed-in, unlocked tab bar (DESIGN.md section 8): Home, History, Settings. Selected tab =
 // accent icon and label with an accent underline; the others use textSecondary.
 import { Tabs } from 'expo-router';
 import { StyleSheet, Text, View } from 'react-native';
@@ -23,7 +23,7 @@ interface TabDefinition {
 }
 
 const TAB_DEFINITIONS: readonly TabDefinition[] = [
-  { routeName: 'index', title: 'Scan', iconName: 'scan-outline', selectedIconName: 'scan' },
+  { routeName: 'index', title: 'Home', iconName: 'home-outline', selectedIconName: 'home' },
   { routeName: 'history', title: 'History', iconName: 'time-outline', selectedIconName: 'time' },
   {
     routeName: 'settings',

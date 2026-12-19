@@ -20,7 +20,7 @@ Source: dad, after the first TestFlight build (1.0.0 build 1, dev API). Checked 
 
 ## 2. App-side error handling (dad's list)
 
-**Status 2026-12-18: wording done in plan `api-scan-results-alignment` (pending live check 5.2). The damaged-QR camera hint is still open (next plan).**
+**Status 2026-12-18: wording done in plan `api-scan-results-alignment` (pending live check 5.2). The damaged-QR camera hint is addressed by plan `home-scan-flow` (implemented on branch `feature/home-scan-flow`; not yet released).**
 
 - No internet / connection failure: already handled (offline roster fallback, connectivity pill).
 - Outdated local roster: already handled (roster_expired, Sync now).
@@ -31,6 +31,8 @@ Source: dad, after the first TestFlight build (1.0.0 build 1, dev API). Checked 
 - The API can identify damaged tags, but the admin platform has no way to mark a tag as damaged. Dad's platform needs it. Nothing to build in this repo.
 
 ## 4. Requested flow change
+
+**Status 2026-12-19: addressed by plan `home-scan-flow` (implemented on branch `feature/home-scan-flow`; not yet released).**
 
 Open app, Home screen, Scan button, camera scans, result, then two buttons: Next Scan (camera again) and Home. If Next Scan is not pressed within a set time, return to Home automatically.
 

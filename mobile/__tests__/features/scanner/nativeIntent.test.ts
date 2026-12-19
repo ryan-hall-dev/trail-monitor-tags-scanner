@@ -1,12 +1,14 @@
 // app/+native-intent.tsx: release builds redirect every non-root link to `/` (V1 has no inbound
 // deep links), `debug/...` links are rejected outside demo builds, and in demo builds a
-// `debug/scan` link reaches the scan pipeline (simulateScanBus) only while the unlocked tabs show.
+// `debug/scan` link reaches the mounted camera's pipeline (simulateScanBus) and returns null (stay on
+// the camera); with no camera mounted (Home) or when rejected it redirects to `/`.
 import { redirectSystemPath } from '../../../app/+native-intent';
 import {
   DEMO_INVALID_QR_TEXT,
   DEMO_UNREGISTERED_QR_TEXT,
   findDemoTagFixture,
 } from '../../../src/api/fake/fixtures';
+import { logger } from '../../../src/logging/logger';
 import { isDebugDeepLink, parseDeepLink } from '../../../src/features/scanner/deepLinkPath';
 import { resolveDemoScanPayload } from '../../../src/features/scanner/demoDebugScanDeepLink';
 import { subscribeToSimulatedScans } from '../../../src/features/scanner/simulateScanBus';
@@ -161,15 +163,15 @@ describe('redirectSystemPath in demo mode', () => {
       sessionStore.setState(UNLOCKED_TABS_SESSION);
     });
 
-    it('feeds a fixture key into the scan pipeline and opens the Scan tab', () => {
-      expect(redirect(DEBUG_SCAN_VALID_LINK)).toBe('/');
+    it('feeds a fixture key into the scan pipeline and stays on the camera (null)', () => {
+      expect(redirect(DEBUG_SCAN_VALID_LINK)).toBeNull();
       expect(simulatedScanListener).toHaveBeenCalledTimes(1);
       expect(simulatedScanListener).toHaveBeenCalledWith(VALID_FIXTURE_QR_TEXT);
     });
 
     it('feeds a raw 64-hex payload unchanged', () => {
       const upperCaseQrText = 'AB'.repeat(32);
-      expect(redirect(`/debug/scan?payload=${upperCaseQrText}`)).toBe('/');
+      expect(redirect(`/debug/scan?payload=${upperCaseQrText}`)).toBeNull();
       expect(simulatedScanListener).toHaveBeenCalledWith(upperCaseQrText);
     });
 
@@ -210,9 +212,14 @@ describe('redirectSystemPath in demo mode', () => {
       },
     );
 
-    it('still redirects to / when no Scan screen is mounted to receive the payload', () => {
+    it('redirects to / (Home) and logs scanner_not_mounted when no camera is mounted', () => {
       unsubscribeFromSimulatedScans();
+      const warnSpy = jest.spyOn(logger, 'warn').mockImplementation(() => undefined);
       expect(redirect(DEBUG_SCAN_VALID_LINK)).toBe('/');
+      expect(warnSpy).toHaveBeenCalledWith('deep_link.debug_link_rejected', {
+        reason: 'scanner_not_mounted',
+      });
+      warnSpy.mockRestore();
     });
   });
 });

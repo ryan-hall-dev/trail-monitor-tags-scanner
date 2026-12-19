@@ -79,11 +79,11 @@ Dynamic Type enabled everywhere (`allowFontScaling`, no fixed heights on text co
 - **PrivacyCover**: full-screen opaque `background` + logo, shown on app inactive/background and while locked; hides all rider data and the camera.
 
 ## 8. Screens and mockups
-Tabs: **Scan**, **History**, **Settings** (Q16; mockup label "Scanner" becomes **Scan**). Tab bar: icons `scan-outline`, `time-outline`, `settings-outline` with labels; selected = accent + underline.
+Tabs: **Home**, **History**, **Settings** (plan `home-scan-flow`; the mockup label "Scanner" is not used). Tab bar: icons `home-outline`, `time-outline`, `settings-outline` with labels; selected = accent + underline. The camera is a full-screen route outside the tabs, reached from Home, so it has no tab bar.
 
 | Screen | Mockup |
 |---|---|
-| Scan (light/dark) | `mockups/scanner.png` (style comparison A/B/C: `mockups/scanner-style-options.png`; **A "Modern outdoor" is approved**) |
+| Camera (light/dark; layout only, see "Camera screen") | `mockups/scanner.png` (style comparison A/B/C: `mockups/scanner-style-options.png`; **A "Modern outdoor" is approved**) |
 | Result: 5 statuses | `mockups/result-statuses.png` (light only; dark uses section 4 dark tokens) |
 | Emergency details | `mockups/emergency.png` |
 | History + daily stats | `mockups/history.png` |
@@ -96,15 +96,17 @@ Tabs: **Scan**, **History**, **Settings** (Q16; mockup label "Scanner" becomes *
 - **Manual tag entry**: the "Enter ID" button on Scan, the "Enter ID" button on the Invalid QR result, and the whole "Enter tag ID" screen (left screen of `manual-entry-lock-revoked.png`). The backend has no short ID (plan Scope/Out).
 - **Pending-upload UI**: "2 pending" and the upload-cloud button on Scan, "Pending uploads" row in Settings, "Pending/Uploaded" text and "2 pending" in History rows. The backend stores no scans; history is local-only.
 - Also not in V1: medical info, "Expires at midnight" copy tied to uploads, and the ICE "Relationship"/secondary-contact lines if the lookup API lacks them (ICE is name + phone, one contact).
-- Invalid QR actions: only **Scan next**. Unable to verify: **Sync now** (when it can help) and **Scan next**.
+- Invalid QR actions: only **Next Scan**. Unable to verify: **Sync now** (when it can help) and **Next Scan**.
 
-### Scan screen (Q17 revised, exactly 7 elements)
-Club name, online/offline, last sync, scan frame, torch, manual sync, today's count. Camera fills the area under the header; frame corners use `scannerFrame`; the "Checking tag…" / failure status box sits on a solid `headerBackground` box with `onHeader` text (not a camera scrim), so it stays readable in sunlight; torch is a 44pt+ round button bottom-right of the camera; today's count is a stat card under the camera. Camera permission denied: explanation plus **Open Settings** button. No camera (Simulator): clean placeholder.
+### Home screen
+Opening the app lands here. Top to bottom: brand header (logo, cluster name, ConnectivityPill with manual sync), one large primary **Scan** button (the only primary action on the screen), and a today's scan count card (`stat` size, same count as History). Tapping Scan opens the camera screen.
 
-### Result panel (full-screen over the Scan tab)
-Layout top to bottom: header, large StatusBadge, status label in `resultTitle` (fg colour), rider name + club (valid/expired/revoked only), one detail line (membership date on Valid; the reason line on Expired/Revoked), offline badge, **Emergency details** secondary button, **Scan next** primary button.
-- **Valid**: auto-resets after 3 s with a visible countdown bar and "Resuming in 3s"; opening ICE pauses it. With a screen reader on (VoiceOver/TalkBack), Valid never auto-resets: the countdown is replaced by "Tap Scan next to continue." and the panel waits for **Scan next**. Previously scanned today shows a notice line.
-- **Expired / Revoked / Unable to verify / Invalid QR**: stay until dismissed with **Scan next**.
+### Camera screen (Q17 revised, exactly 7 elements)
+Full-screen route without the tab bar. The Home button (secondary, top-left) replaces the count card and returns to Home. Club name, online/offline, last sync, scan frame, torch, manual sync, today's count. Camera fills the area under the header; frame corners use `scannerFrame`; the "Checking tag…" / failure status box sits on a solid `headerBackground` box with `onHeader` text (not a camera scrim), so it stays readable in sunlight; torch is a 44pt+ round button bottom-right of the camera; the count card is replaced by the Home button. After 8 s with no decode, a hint appears on the same solid `headerBackground` box: "Can't read the tag? It may be damaged. Ask the club." (it clears on the next decode). After 60 s idle (no decode, no touch) the app returns to Home. Camera permission denied: explanation plus **Open Settings** button. No camera (Simulator): clean placeholder.
+
+### Result panel (full-screen over the camera screen)
+Layout top to bottom: header, large StatusBadge, status label in `resultTitle` (fg colour), rider name + club (valid/expired/revoked only), one detail line (membership date on Valid; the reason line on Expired/Revoked), offline badge, **Emergency details** button, **Next Scan** primary button, **Home** secondary button.
+- **Auto-return to Home**: Valid after 10 s, every other status after 30 s, with a visible countdown bar and "Returning to Home in Ns". The countdown pauses while the panel is touched and while Emergency details is open. **Next Scan** returns to the camera, **Home** returns to Home at once. With a screen reader on (VoiceOver/TalkBack) there is no auto-return and no countdown: the panel waits for a tap on **Next Scan** or **Home**. Previously scanned today shows a notice line.
 - **ICE button**: shown on valid/expired/revoked only when an emergency contact exists; otherwise hidden. Never shown on unable_to_verify or invalid_qr.
 - **Never show personal data** (name, club details, phone) on unable_to_verify or invalid_qr; show only the reason (e.g. "Offline roster expired", "This code is not a Trail Monitor Tags tag", **"Tag not found"** (Invalid QR, "This tag isn’t registered with the clubs on this scanner.") when the platform answers 404, or **"No active clubs"** with "This scanner has no active clubs. Ask your platform admin." when it answers 403; the device is not wiped and no offline fallback is used).
 - **Reason lines** (Expired / Revoked, from the backend `reason`; the status picks the screen, the reason only the line; a missing or unknown reason gives the generic "Tag expired" / "Tag revoked"):
@@ -136,8 +138,8 @@ Forest header band (logo only, never a club name), centred icon disc (accent tin
 ## 9. Accessibility
 - WCAG AA: text 4.5:1, large text (>=24pt, or >=18.66pt bold) and icons/UI 3:1. Ratios below computed with the WCAG relative-luminance formula.
 - Touch targets >= 44pt (buttons 48pt). Dynamic Type up to accessibility sizes; layouts reflow (stack, no truncation of status or name).
-- VoiceOver: every control has `accessibilityLabel` and role; the result panel announces "<Status>. <Rider name>. <detail>" via one explicit accessibility announcement on appear (no live region, so it is never read twice; Valid ends with "Tap Scan next to continue."); the countdown is announced once, not every second; decorative icons hidden when a label sits beside them; switches expose state. Inline error/notice messages and alert banners (Settings, lock/revoked screens, History re-auth, Emergency call notice) are announced when they appear or change.
-- With a screen reader on, Valid does not auto-reset (see "Result panel").
+- VoiceOver: every control has `accessibilityLabel` and role; the result panel announces "<Status>. <Rider name>. <detail>" via one explicit accessibility announcement on appear (no live region, so it is never read twice; Valid ends with "Tap Next Scan to continue."); the countdown is announced once, not every second; decorative icons hidden when a label sits beside them; switches expose state. Inline error/notice messages and alert banners (Settings, lock/revoked screens, History re-auth, Emergency call notice) are announced when they appear or change.
+- With a screen reader on, the result panel never auto-returns to Home (see "Result panel").
 - Reduce Motion: no countdown animation. **Increase Contrast is not handled in V1** (the default palette already passes AA, section 9 table).
 
 | Pair | Light | Dark |
@@ -163,7 +165,7 @@ Dark status fg on Pine surface: 7.23, 6.37, 5.31, 7.35, 8.76 (valid..invalid). A
 
 ## 10. Motion and feedback
 - Result feedback: haptic per Settings toggle, on by default and unaffected by the silent switch (success for Valid, warning for Expired/Unable/Invalid, error for Revoked); sound per Settings toggle and respects the silent switch (Q18); visual result panel always.
-- Valid countdown: 3 s progress bar, paused while ICE is open (and off with a screen reader on). Result transition: **none in V1**: the result appears instantly, with no fade or other animation.
+- Auto-return countdown: progress bar plus "Returning to Home in Ns" (10 s Valid, 30 s other statuses), paused on touch and while ICE is open, absent with a screen reader on. Camera idle timeout (60 s, back to Home) and damaged-tag hint (8 s) have no animation. Result transition: **none in V1**: the result appears instantly, with no fade or other animation.
 - Tap feedback: opacity .7 on press. No other decorative motion.
 
 ## 11. Copy

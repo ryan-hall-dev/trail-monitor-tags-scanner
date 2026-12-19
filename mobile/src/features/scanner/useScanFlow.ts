@@ -1,4 +1,4 @@
-// The Scan screen's pipeline (plan Decisions "Scan fallback", log "Phase 4 wiring rules"):
+// The camera screen's pipeline (plan Decisions "Scan fallback", log "Phase 4 wiring rules"):
 // payload → duplicate filter (one per screen lifetime) → recordAppActivity() → verifyScan → result.
 //
 // - Only one scan at a time: payloads are ignored while a lookup is in flight or a result shows.
@@ -6,6 +6,8 @@
 //   nothing usable (an unexpected failure, a silent drop, Unable to verify) or the user dismisses a
 //   non-Valid result, the payload is allowed again so the same tag can be retried at once. A Valid
 //   result keeps the 10 s duplicate window.
+// - Every result (Valid included) stays until the user taps Next Scan or Home, or the result
+//   panel's auto-return fires: nothing here flips back to scanning by itself.
 // - StaleScanSessionError (a wipe happened mid-scan) and RequestCancelledError: dropped silently.
 // - DeviceRevokedError: wipeDevice('revoked'); the root gate then shows Access Revoked. Scanning
 //   stays stopped meanwhile.
@@ -43,11 +45,6 @@ export interface ScanFlow {
   resumeScanning: () => void;
 }
 
-export interface UseScanFlowOptions {
-  /** Called after each scan stored in history (e.g. to refresh today's count). */
-  onScanStored: () => void;
-}
-
 // Demo builds only: subscribe the pipeline to the debug deep link. The inline require keeps the
 // simulate-scan path out of production bundles.
 function subscribeToDemoSimulatedScans(listener: (rawPayload: string) => void): () => void {
@@ -60,7 +57,7 @@ function subscribeToDemoSimulatedScans(listener: (rawPayload: string) => void): 
   return () => undefined;
 }
 
-export function useScanFlow({ onScanStored }: UseScanFlowOptions): ScanFlow {
+export function useScanFlow(): ScanFlow {
   const [duplicateScanFilter] = useState(createDuplicateScanFilter);
   const [scanFlowPhase, setScanFlowPhaseState] = useState<ScanFlowPhase>({ kind: 'ready' });
   const [isVerificationFailureShown, setIsVerificationFailureShown] = useState(false);
@@ -70,11 +67,6 @@ export function useScanFlow({ onScanStored }: UseScanFlowOptions): ScanFlow {
   // The raw payload of the scan being verified or shown; in memory only, never logged.
   const currentScanPayloadRef = useRef<string | null>(null);
   const isMountedRef = useRef(true);
-  const onScanStoredRef = useRef(onScanStored);
-
-  useEffect(() => {
-    onScanStoredRef.current = onScanStored;
-  });
 
   const setScanFlowPhase = useCallback((nextScanFlowPhase: ScanFlowPhase) => {
     scanFlowPhaseRef.current = nextScanFlowPhase;
@@ -107,7 +99,6 @@ export function useScanFlow({ onScanStored }: UseScanFlowOptions): ScanFlow {
           duplicateScanFilter.allowPayloadAgain(rawPayload);
         }
         setScanFlowPhase({ kind: 'showing_result', verifiedScan });
-        onScanStoredRef.current();
       } catch (scanError) {
         if (scanError instanceof DeviceRevokedError) {
           logger.warn('scanner.device_revoked');
@@ -154,7 +145,7 @@ export function useScanFlow({ onScanStored }: UseScanFlowOptions): ScanFlow {
   const resumeScanning = useCallback(() => {
     const currentScanFlowPhase = scanFlowPhaseRef.current;
     if (currentScanFlowPhase.kind !== 'showing_result') return;
-    // Expired/Revoked results keep the 10 s duplicate window on Scan next: the tag is usually still
+    // Expired/Revoked results keep the 10 s duplicate window on Next Scan: the tag is usually still
     // in the frame. Only unable_to_verify and failures free the payload (see handleVerification).
     currentScanPayloadRef.current = null;
     setScanFlowPhase({ kind: 'ready' });

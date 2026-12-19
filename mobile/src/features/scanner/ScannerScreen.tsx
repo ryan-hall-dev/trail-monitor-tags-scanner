@@ -1,13 +1,17 @@
-// The Scan tab (DESIGN.md "Scan screen (Q17 revised, exactly 7 elements)", mockups/scanner.png):
-// 1 club name, 2 online/offline, 3 last sync time and 4 the manual sync button (the header's
-// ConnectivityPill), 5 the scan frame, 6 the torch, 7 today's count. No manual entry and no
-// pending-upload UI (both removed for V1). A result covers everything under the header.
+// The camera screen, the full-screen `/scan` route (DESIGN.md "Camera screen", mockups/scanner.png):
+// club name, online/offline, last sync time and the manual sync button (the header's
+// ConnectivityPill), the Home button, the scan frame and the torch. Today's count lives on Home.
+// No manual entry and no pending-upload UI (both removed for V1). A result covers everything under
+// the header.
 //
-// The camera only runs while the tab is focused. Camera states: permission undetermined (request),
-// denied (Open Settings), no camera (Simulator: empty state, the rest of the screen still renders).
+// The camera only runs while the screen is focused. After 8 s without a decode a damaged-tag hint
+// shows; after 60 s idle the screen returns to Home (useCameraIdleTimers). Camera states:
+// permission undetermined (request), denied (Open Settings), no camera (Simulator: empty state,
+// the rest of the screen still renders).
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { useKeepAwake } from 'expo-keep-awake';
-import { useEffect, useState, type ReactNode } from 'react';
+import { router } from 'expo-router';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import {
   AccessibilityInfo,
   ActivityIndicator,
@@ -20,7 +24,6 @@ import {
 
 import { useRosterSync } from '../../app-shell/AppShellProvider';
 import { Button } from '../../components/Button';
-import { Card } from '../../components/Card';
 import { ConnectivityPill } from '../../components/ConnectivityPill';
 import { Icon } from '../../components/Icon';
 import { ScreenHeader } from '../../components/ScreenHeader';
@@ -37,15 +40,17 @@ import { useTheme } from '../../theme/ThemeProvider';
 import { PRESSED_OPACITY, RADIUS, SPACING, TOUCH_TARGET, TYPOGRAPHY } from '../../theme/tokens';
 import { ScanResultPanel } from '../scan-result/ScanResultPanel';
 import { checkIsCameraAvailable } from './cameraAvailability';
+import { useCameraIdleTimers } from './useCameraIdleTimers';
 import { useScanFlow } from './useScanFlow';
-import { useTodayScanCount } from './useTodayScanCount';
 
 export const SCANNER_KEEP_AWAKE_TAG = 'trail-monitor-tags-scanner';
 export const SCAN_FRAME_TEST_ID = 'scan-frame';
-export const TODAY_SCAN_COUNT_TEST_ID = 'today-scan-count';
+export const SCANNER_HOME_BUTTON_TEST_ID = 'scanner-home-button';
+export const SCAN_HINT_TEST_ID = 'scan-hint';
 export const SCAN_RESULT_OVERLAY_TEST_ID = 'scan-result-overlay';
 export const SCANNER_CONTENT_TEST_ID = 'scanner-content';
 export const SCANNER_SCREEN_TITLE = 'Scan';
+export const DAMAGED_TAG_HINT_MESSAGE = "Can't read the tag? It may be damaged. Ask the club.";
 export const VERIFICATION_FAILED_MESSAGE = 'Unable to verify this tag. Try scanning it again.';
 export const CHECKING_TAG_MESSAGE = 'Checking tag…';
 export const SCAN_STATUS_MESSAGE_TEST_ID = 'scan-status-message';
@@ -57,7 +62,7 @@ const SCAN_FRAME_CORNER_THICKNESS = 4;
 const SCAN_FRAME_SIZE_PERCENT = '65%';
 
 export interface ScannerScreenProps {
-  /** False while another tab is showing: the camera (and torch, keep-awake) stop. */
+  /** False while another screen covers this one (e.g. Emergency details): the camera (and torch, keep-awake) stop. */
   isScreenFocused: boolean;
 }
 
@@ -65,11 +70,6 @@ export interface ScannerScreenProps {
 function KeepScreenAwake() {
   useKeepAwake(SCANNER_KEEP_AWAKE_TAG);
   return null;
-}
-
-function describeTodayScanCount(todayScanCount: number | undefined): string {
-  if (todayScanCount === undefined) return 'Scans today';
-  return todayScanCount === 1 ? 'scan today' : 'scans today';
 }
 
 function ScanFrame() {
@@ -132,9 +132,8 @@ export function ScannerScreen({ isScreenFocused }: ScannerScreenProps) {
   const [cameraPermission, requestCameraPermission] = useCameraPermissions();
   const [isCameraAvailable, setIsCameraAvailable] = useState<boolean | undefined>(undefined);
   const [isTorchOn, setIsTorchOn] = useState(false);
-  const { todayScanCount, refreshTodayScanCount } = useTodayScanCount();
   const { scanFlowPhase, isVerificationFailureShown, handleScannedPayload, resumeScanning } =
-    useScanFlow({ onScanStored: refreshTodayScanCount });
+    useScanFlow();
 
   useEffect(() => {
     let isCurrent = true;
@@ -160,7 +159,16 @@ export function ScannerScreen({ isScreenFocused }: ScannerScreenProps) {
   const isAcceptingScans = scanFlowPhase.kind === 'ready';
   const isShowingResult = scanFlowPhase.kind === 'showing_result';
 
-  // The torch goes out with the camera (tab change, permission loss); it never comes back on alone.
+  // dismissTo pops `scan` (replace would leave two Homes in the stack). Used by the Home button,
+  // the result's Home / timeout and the idle return.
+  const returnToHome = useCallback(() => router.dismissTo('/'), []);
+  // The timers restart themselves when the phase returns to `ready` (result closed, Next Scan).
+  const { isHintVisible, notifyDecoded, notifyActivity } = useCameraIdleTimers({
+    isActive: isCameraLive && isAcceptingScans,
+    onIdleTimeout: returnToHome,
+  });
+
+  // The torch goes out with the camera (screen unfocused, permission loss); it never comes back on alone.
   // Adjusted during render (React's "storing information from previous renders" pattern).
   const [wasCameraLive, setWasCameraLive] = useState(isCameraLive);
   if (wasCameraLive !== isCameraLive) {
@@ -215,7 +223,12 @@ export function ScannerScreen({ isScreenFocused }: ScannerScreenProps) {
           facing="back"
           barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
           onBarcodeScanned={
-            isAcceptingScans ? (scanned) => handleScannedPayload(scanned.data) : undefined
+            isAcceptingScans
+              ? (scanned) => {
+                  notifyDecoded();
+                  handleScannedPayload(scanned.data);
+                }
+              : undefined
           }
           enableTorch={isTorchOn}
           onMountError={(mountError) => {
@@ -228,15 +241,19 @@ export function ScannerScreen({ isScreenFocused }: ScannerScreenProps) {
     );
   };
 
-  // The "Checking tag…" / failure message. Announced explicitly because iOS ignores live regions
+  // The "Checking tag…" / failure / damaged-tag hint message. Announced explicitly because iOS ignores live regions
   // and role=alert; on a solid header-colour box (not the camera scrim) so it stays readable in
   // sunlight (onHeader on headerBackground: 10.79:1).
+  const isShowingHint =
+    scanFlowPhase.kind !== 'verifying' && !isVerificationFailureShown && isHintVisible;
   const scanStatusMessageText =
     scanFlowPhase.kind === 'verifying'
       ? CHECKING_TAG_MESSAGE
       : isVerificationFailureShown
         ? VERIFICATION_FAILED_MESSAGE
-        : null;
+        : isShowingHint
+          ? DAMAGED_TAG_HINT_MESSAGE
+          : null;
 
   useEffect(() => {
     if (scanStatusMessageText !== null) {
@@ -247,7 +264,7 @@ export function ScannerScreen({ isScreenFocused }: ScannerScreenProps) {
   const scanStatusMessage =
     scanStatusMessageText === null ? null : (
       <View
-        testID={SCAN_STATUS_MESSAGE_TEST_ID}
+        testID={isShowingHint ? SCAN_HINT_TEST_ID : SCAN_STATUS_MESSAGE_TEST_ID}
         style={[styles.scanStatus, { backgroundColor: colors.headerBackground }]}
       >
         {scanFlowPhase.kind === 'verifying' ? (
@@ -262,7 +279,11 @@ export function ScannerScreen({ isScreenFocused }: ScannerScreenProps) {
     );
 
   return (
-    <View style={[styles.screen, { backgroundColor: colors.background }]}>
+    <View
+      style={[styles.screen, { backgroundColor: colors.background }]}
+      // Capture phase: any touch on the screen (even handled by a child) counts as activity.
+      onTouchStartCapture={notifyActivity}
+    >
       {/* The brand header stays above a result too (DESIGN.md "Result panel": header first), so
           the panel starts below the status bar and safe area. */}
       <ScreenHeader
@@ -290,6 +311,15 @@ export function ScannerScreen({ isScreenFocused }: ScannerScreenProps) {
           <Text accessibilityRole="header" style={styles.screenReaderOnlyTitle}>
             {SCANNER_SCREEN_TITLE}
           </Text>
+          <View style={styles.homeButtonRow}>
+            <Button
+              testID={SCANNER_HOME_BUTTON_TEST_ID}
+              label="Home"
+              variant="secondary"
+              leadingIconName="home-outline"
+              onPress={returnToHome}
+            />
+          </View>
           <View
             style={[
               styles.cameraArea,
@@ -301,7 +331,10 @@ export function ScannerScreen({ isScreenFocused }: ScannerScreenProps) {
             {scanStatusMessage}
             {isCameraLive && (
               <Pressable
-                onPress={() => setIsTorchOn((wasTorchOn) => !wasTorchOn)}
+                onPress={() => {
+                  notifyActivity();
+                  setIsTorchOn((wasTorchOn) => !wasTorchOn);
+                }}
                 accessibilityRole="switch"
                 accessibilityLabel="Torch"
                 accessibilityState={{ checked: isTorchOn }}
@@ -319,28 +352,6 @@ export function ScannerScreen({ isScreenFocused }: ScannerScreenProps) {
               </Pressable>
             )}
           </View>
-          <Card style={styles.todayCountCard}>
-            <View
-              testID={TODAY_SCAN_COUNT_TEST_ID}
-              accessible
-              accessibilityRole="text"
-              accessibilityLabel={
-                todayScanCount === undefined
-                  ? 'Scans today'
-                  : `${todayScanCount} ${describeTodayScanCount(todayScanCount)}`
-              }
-              style={styles.todayCountRow}
-            >
-              {todayScanCount !== undefined && (
-                <Text style={[styles.todayCountValue, { color: colors.textPrimary }]}>
-                  {todayScanCount}
-                </Text>
-              )}
-              <Text style={[styles.todayCountLabel, { color: colors.textPrimary }]}>
-                {describeTodayScanCount(todayScanCount)}
-              </Text>
-            </View>
-          </Card>
         </View>
         {/* Covers only the area under the header; VoiceOver stays inside it (the header, with
             the connectivity pill and manual sync, remains reachable above it). */}
@@ -354,6 +365,7 @@ export function ScannerScreen({ isScreenFocused }: ScannerScreenProps) {
               scanResult={scanFlowPhase.verifiedScan.scanResult}
               historyId={scanFlowPhase.verifiedScan.historyId}
               onScanNext={resumeScanning}
+              onReturnHome={returnToHome}
               onSyncNow={syncRosterNow}
               rosterLastSyncedAt={rosterSyncStatus.lastSyncedAt}
             />
@@ -479,19 +491,9 @@ const styles = StyleSheet.create({
   pressed: {
     opacity: PRESSED_OPACITY,
   },
-  todayCountCard: {
+  homeButtonRow: {
+    alignSelf: 'flex-start',
     marginHorizontal: SPACING.screenHorizontal,
-    marginBottom: SPACING.md,
-  },
-  todayCountRow: {
-    flexDirection: 'row',
-    alignItems: 'baseline',
-    gap: SPACING.sm,
-  },
-  todayCountValue: {
-    ...TYPOGRAPHY.stat,
-  },
-  todayCountLabel: {
-    ...TYPOGRAPHY.body,
+    marginTop: SPACING.sm,
   },
 });

@@ -17,6 +17,8 @@ export const ICON_NAMES = [
   // Offline result badge (DESIGN.md "Result panel")
   'cloud-offline-outline',
   // Tabs (DESIGN.md section 8)
+  'home-outline',
+  'home',
   'scan-outline',
   'scan',
   'time',

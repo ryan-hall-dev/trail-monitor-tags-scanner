@@ -3,11 +3,13 @@
 //
 // - Valid / Expired / Revoked show the rider, the verification source and, when a contact exists,
 //   the Emergency details button (Q6). Unable to verify / Invalid QR show only the reason (Q7).
-// - Valid resets itself after 3 s. The countdown pauses while the user touches the panel and while
-//   this screen is not focused (the ICE route is pushed on top while the panel stays mounted); it
-//   restarts from 3 when it may run again. Other statuses wait for "Scan next".
-// - With a screen reader (VoiceOver/TalkBack) on, Valid never auto-resets: it shows "Tap Scan next to
-//   continue." and waits, so the result is not taken away while it is being read.
+// - Two exits: "Next Scan" (onScanNext, back to the camera) and "Home" (onReturnHome).
+// - Every status returns Home by itself (onReturnHome) after getAutoReturnSeconds(status): 10 s for
+//   Valid, 30 s for the rest. The countdown pauses while the user touches the panel and while this
+//   screen is not focused (the ICE route is pushed on top while the panel stays mounted); it
+//   restarts from full when it may run again.
+// - With a screen reader (VoiceOver/TalkBack) on, nothing returns by itself: the panel shows the
+//   prompt and waits for a tap, so the result is not taken away while it is being read.
 // - Offline results show the Offline marker, Unable to verify included (only the roster sync time,
 //   never personal data).
 // - Feedback (sound/haptic) and the VoiceOver announcement run once per scan (per historyId). The
@@ -16,25 +18,25 @@ import { useIsFocused, useRouter } from 'expo-router';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { AccessibilityInfo, ScrollView, StyleSheet, Text, View } from 'react-native';
 
+import { useIsScreenReaderEnabled } from '../../accessibility/useIsScreenReaderEnabled';
 import { Button } from '../../components/Button';
 import { Icon } from '../../components/Icon';
 import { StatusBadge } from '../../components/StatusBadge';
 import { scanStatusAllowsPersonalData } from '../../domain/scanStatusRules';
 import type { ScanResult } from '../../domain/types';
 import { playScanFeedback } from '../../feedback/scanFeedback';
-import { logger } from '../../logging/logger';
 import { recordAppActivity } from '../../session/appLock';
 import { getCurrentSettings } from '../../settings/settingsStore';
 import { useTheme } from '../../theme/ThemeProvider';
 import { BORDER_WIDTH, RADIUS, SPACING, TYPOGRAPHY } from '../../theme/tokens';
 import {
-  VALID_AUTO_RESET_SECONDS,
   buildResultAnnouncement,
   describeAutoResetCountdown,
   describeOfflineRosterSync,
   describeOfflineVerification,
   describePreviouslyScanned,
   describeRiderDetailLine,
+  getAutoReturnSeconds,
   getNoPersonalDataExplanation,
   SCREEN_READER_SCAN_NEXT_PROMPT,
 } from './scanResultCopy';
@@ -43,8 +45,10 @@ export interface ScanResultPanelProps {
   scanResult: ScanResult;
   /** History row id of this scan; the emergency route is `/emergency/<historyId>`. */
   historyId: string;
-  /** Called when the panel wants to return to the scanner (Valid auto-reset at 0 s, or "Scan next"). */
+  /** "Next Scan": back to the camera for the next rider. */
   onScanNext: () => void;
+  /** "Home" button and the auto-return at 0 s: leave the camera for Home. */
+  onReturnHome: () => void;
   /** Called by the "Sync now" action on Unable to verify (roster/connection reasons). */
   onSyncNow?: () => void;
   /**
@@ -58,34 +62,11 @@ const COUNTDOWN_TICK_MILLISECONDS = 1000;
 // Long enough for the push to blur this screen; if it has not, the press is treated as lost.
 const EMERGENCY_CONTACT_OPENING_SAFETY_TIMEOUT_MILLISECONDS = 2000;
 
-function useIsScreenReaderEnabled(): boolean {
-  const [isScreenReaderEnabled, setIsScreenReaderEnabled] = useState(false);
-  useEffect(() => {
-    let isCurrent = true;
-    AccessibilityInfo.isScreenReaderEnabled()
-      .then((isEnabled) => {
-        if (isCurrent) setIsScreenReaderEnabled(isEnabled);
-      })
-      .catch((screenReaderQueryError: unknown) => {
-        // Unknown: keep the sighted default (countdown runs); the change event still applies later.
-        logger.warn('scan_result.screen_reader_query_failed', { error: screenReaderQueryError });
-      });
-    const screenReaderSubscription = AccessibilityInfo.addEventListener(
-      'screenReaderChanged',
-      setIsScreenReaderEnabled,
-    );
-    return () => {
-      isCurrent = false;
-      screenReaderSubscription.remove();
-    };
-  }, []);
-  return isScreenReaderEnabled;
-}
-
 export function ScanResultPanel({
   scanResult,
   historyId,
   onScanNext,
+  onReturnHome,
   onSyncNow,
   rosterLastSyncedAt,
 }: ScanResultPanelProps) {
@@ -94,8 +75,8 @@ export function ScanResultPanel({
   const isFocused = useIsFocused();
   const isScreenReaderEnabled = useIsScreenReaderEnabled();
   const [isUserTouchingPanel, setIsUserTouchingPanel] = useState(false);
-  const [autoResetSecondsRemaining, setAutoResetSecondsRemaining] =
-    useState(VALID_AUTO_RESET_SECONDS);
+  const autoReturnSeconds = getAutoReturnSeconds(scanResult.status);
+  const [autoReturnSecondsRemaining, setAutoReturnSecondsRemaining] = useState(autoReturnSeconds);
   // Set on the Emergency details press, before the navigation blur arrives, so no tick can reset
   // the scanner in between and a second tap cannot push the route twice. Cleared when the panel
   // regains focus, or after a safety timeout if the push never blurred it (so the countdown and
@@ -104,9 +85,7 @@ export function ScanResultPanel({
   const emergencyContactSafetyTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastResultHistoryIdRef = useRef<string | null>(null);
 
-  const isValidResult = scanResult.status === 'valid';
-  const isAutoResetRunning =
-    isValidResult && isFocused && !isUserTouchingPanel && !isScreenReaderEnabled;
+  const isAutoReturnRunning = isFocused && !isUserTouchingPanel && !isScreenReaderEnabled;
 
   const handleNewResult = useEffectEvent(() => {
     recordAppActivity();
@@ -135,30 +114,35 @@ export function ScanResultPanel({
     }
   }
 
-  const resetToScanner = useEffectEvent(() => onScanNext());
+  const returnHome = useEffectEvent(() => onReturnHome());
 
   useEffect(() => {
-    if (!isAutoResetRunning) return;
-    let secondsRemaining = VALID_AUTO_RESET_SECONDS;
+    if (!isAutoReturnRunning) return;
+    let secondsRemaining = autoReturnSeconds;
     const countdownInterval = setInterval(() => {
       if (isOpeningEmergencyContactRef.current) return;
       secondsRemaining -= 1;
-      setAutoResetSecondsRemaining(secondsRemaining);
+      setAutoReturnSecondsRemaining(secondsRemaining);
       if (secondsRemaining === 0) {
         clearInterval(countdownInterval);
-        resetToScanner();
+        returnHome();
       }
     }, COUNTDOWN_TICK_MILLISECONDS);
     return () => {
       clearInterval(countdownInterval);
       // A paused countdown restarts from the beginning when it may run again.
-      setAutoResetSecondsRemaining(VALID_AUTO_RESET_SECONDS);
+      setAutoReturnSecondsRemaining(autoReturnSeconds);
     };
-  }, [isAutoResetRunning, historyId]);
+  }, [isAutoReturnRunning, historyId, autoReturnSeconds]);
 
   function handleScanNextPress() {
     recordAppActivity();
     onScanNext();
+  }
+
+  function handleHomePress() {
+    recordAppActivity();
+    onReturnHome();
   }
 
   function handleSyncNowPress() {
@@ -225,13 +209,20 @@ export function ScanResultPanel({
             )}
           <Button
             testID="scan-result-scan-next"
-            label="Scan next"
+            label="Next Scan"
             leadingIconName="scan-outline"
             onPress={handleScanNextPress}
           />
+          <Button
+            testID="scan-result-home"
+            label="Home"
+            variant="secondary"
+            leadingIconName="home-outline"
+            onPress={handleHomePress}
+          />
         </View>
 
-        {isValidResult && isScreenReaderEnabled && (
+        {isScreenReaderEnabled && (
           <Text
             testID="scan-result-scan-next-prompt"
             style={[styles.supportText, { color: colors.textSecondary }]}
@@ -239,7 +230,7 @@ export function ScanResultPanel({
             {SCREEN_READER_SCAN_NEXT_PROMPT}
           </Text>
         )}
-        {isValidResult && !isScreenReaderEnabled && (
+        {!isScreenReaderEnabled && (
           <View testID="scan-result-auto-reset" style={styles.countdown}>
             <View
               style={[styles.countdownTrack, { backgroundColor: colors.border }]}
@@ -252,14 +243,14 @@ export function ScanResultPanel({
                   styles.countdownBar,
                   {
                     backgroundColor: statusColors[scanResult.status].fg,
-                    width: `${(autoResetSecondsRemaining / VALID_AUTO_RESET_SECONDS) * 100}%`,
+                    width: `${(autoReturnSecondsRemaining / autoReturnSeconds) * 100}%`,
                   },
                 ]}
               />
             </View>
             <Text style={[styles.supportText, { color: colors.textSecondary }]}>
-              {isAutoResetRunning
-                ? describeAutoResetCountdown(autoResetSecondsRemaining)
+              {isAutoReturnRunning
+                ? describeAutoResetCountdown(autoReturnSecondsRemaining)
                 : 'Paused'}
             </Text>
           </View>
