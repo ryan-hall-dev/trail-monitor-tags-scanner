@@ -15,11 +15,13 @@ import { startAppLifecycle, type AppLifecycle, type AppStartupStatus } from './a
 // Resolves the shared client on each call instead of at startup: a build without an API base URL
 // still boots to onboarding, and the configuration error surfaces at the first API call (the
 // activation) rather than crashing the launch. Not activated, the sync never calls the API.
-const lazySharedApiClient: ApiClient = {
+export const lazySharedApiClient: ApiClient = {
   activateDevice: (request, signal) => getSharedApiClient().activateDevice(request, signal),
   lookupTag: (request, credentials, signal) =>
     getSharedApiClient().lookupTag(request, credentials, signal),
   downloadRoster: (credentials, signal) => getSharedApiClient().downloadRoster(credentials, signal),
+  reportTag: (request, credentials, signal) =>
+    getSharedApiClient().reportTag(request, credentials, signal),
 };
 
 type MidnightResetListener = () => void;

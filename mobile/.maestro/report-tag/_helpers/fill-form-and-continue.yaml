@@ -1,0 +1,16 @@
+# Helper subflow: on the report form, types ${INVENTORY_NUMBER}, picks ${REASON_TEST_ID}
+# (e.g. report-tag-reason-damaged) and taps Continue. Ends on the confirm step.
+appId: com.trailmonitortags.scanner.demo
+---
+- tapOn:
+    id: 'report-tag-number-input'
+- inputText: ${INVENTORY_NUMBER}
+- runFlow: dismiss-keyboard.yaml
+- tapOn:
+    id: ${REASON_TEST_ID}
+- tapOn:
+    id: 'report-tag-continue-button'
+- extendedWaitUntil:
+    visible:
+      id: 'report-tag-confirm'
+    timeout: 5000

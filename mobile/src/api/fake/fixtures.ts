@@ -25,6 +25,14 @@ export const DEMO_SCANNER_UUID = '0d3e0000-0000-4000-8000-000000000001';
 export const DEMO_UNREGISTERED_QR_TEXT = '0123456789abcdef'.repeat(4);
 export const DEMO_INVALID_QR_TEXT = 'https://example.com/not-a-trail-monitor-tag';
 
+// Printed inventory numbers (TM-...) with a scripted report-tag outcome, shared by Jest and Maestro.
+// Any other TM- number reports successfully (then already_reported on a repeat).
+export const DEMO_REPORT_INVENTORY_NUMBER_REPORTED = 'TM-00000001';
+export const DEMO_REPORT_INVENTORY_NUMBER_NOT_FOUND = 'TM-00000404';
+export const DEMO_REPORT_INVENTORY_NUMBER_CONFLICT = 'TM-00000409';
+export const DEMO_REPORT_INVENTORY_NUMBER_MALFORMED = 'TM-00000422';
+export const DEMO_REPORT_INVENTORY_NUMBER_SERVER_ERROR = 'TM-00000503';
+
 export type DemoTagFixtureId =
   | 'valid_with_emergency_contact'
   | 'valid_without_emergency_contact'

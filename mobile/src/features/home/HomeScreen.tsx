@@ -21,6 +21,7 @@ import { useTodayScanCount } from '../scanner/useTodayScanCount';
 
 export const HOME_SCREEN_TITLE = 'Home';
 export const HOME_SCAN_BUTTON_TEST_ID = 'home-scan-button';
+export const HOME_REPORT_TAG_BUTTON_TEST_ID = 'home-report-tag-button';
 export const TODAY_SCAN_COUNT_TEST_ID = 'today-scan-count';
 
 function describeTodayScanCount(todayScanCount: number | undefined): string {
@@ -67,6 +68,13 @@ export function HomeScreen() {
           label="Scan"
           leadingIconName="scan-outline"
           onPress={() => router.navigate('/scan')}
+        />
+        <Button
+          testID={HOME_REPORT_TAG_BUTTON_TEST_ID}
+          label="Report a tag"
+          variant="secondary"
+          leadingIconName="warning-outline"
+          onPress={() => router.navigate('/report-tag')}
         />
         <Card>
           <View

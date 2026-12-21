@@ -1,0 +1,36 @@
+# Report a tag twice: the first send reports, the second shows "Already reported" (still a success
+# screen with Done). The fake API keeps this state per app launch, hence the clean launch.
+appId: com.trailmonitortags.scanner.demo
+name: Report a tag - already reported
+tags:
+  - report-tag
+---
+- runFlow: ../_shared/launch-clean.yaml
+- runFlow: ../_shared/activate-demo-device.yaml
+- runFlow: _helpers/open-report-tag.yaml
+- runFlow:
+    file: _helpers/send-report.yaml
+    env:
+      INVENTORY_NUMBER: 'TM-00000001'
+- assertVisible: 'Tag reported'
+- tapOn:
+    id: 'report-tag-done-button'
+- extendedWaitUntil:
+    visible:
+      id: 'home-report-tag-button'
+    timeout: 10000
+# Second report of the same number.
+- runFlow: _helpers/open-report-tag.yaml
+- runFlow:
+    file: _helpers/send-report.yaml
+    env:
+      INVENTORY_NUMBER: 'TM-00000001'
+- assertVisible: 'Already reported'
+- assertVisible: 'This tag was already reported and is blocked. The rider needs a replacement.'
+- takeScreenshot: report-tag-already-reported
+- tapOn:
+    id: 'report-tag-done-button'
+- extendedWaitUntil:
+    visible:
+      id: 'home-report-tag-button'
+    timeout: 10000

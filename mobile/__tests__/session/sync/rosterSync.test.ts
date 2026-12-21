@@ -93,6 +93,9 @@ function createRosterApiClient(): { apiClient: ApiClient; downloadRoster: Downlo
       throw new Error('not used');
     }),
     downloadRoster,
+    reportTag: jest.fn(async () => {
+      throw new Error('not used');
+    }),
   };
   return { apiClient, downloadRoster };
 }
@@ -388,6 +391,7 @@ describe('rosterSync', () => {
         activateDevice: jest.fn(async () => ({ ...SAMPLE_CREDENTIALS })),
         lookupTag: jest.fn(),
         downloadRoster: jest.fn(),
+        reportTag: jest.fn(),
       });
 
       deferredDownload.reject(new DeviceRevokedError('roster', 401));

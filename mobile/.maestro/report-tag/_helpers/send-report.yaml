@@ -1,0 +1,15 @@
+# Helper subflow: on the report form, reports ${INVENTORY_NUMBER} as damaged and waits for the
+# result screen (success or failure). The caller asserts the title.
+appId: com.trailmonitortags.scanner.demo
+---
+- runFlow:
+    file: fill-form-and-continue.yaml
+    env:
+      INVENTORY_NUMBER: ${INVENTORY_NUMBER}
+      REASON_TEST_ID: 'report-tag-reason-damaged'
+- tapOn:
+    id: 'report-tag-send-button'
+- extendedWaitUntil:
+    visible:
+      id: 'report-tag-result'
+    timeout: 15000

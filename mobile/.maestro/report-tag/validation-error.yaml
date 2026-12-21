@@ -1,0 +1,58 @@
+# Report a tag, client-side validation: a number without the TM- prefix shows the inline error once
+# the field loses focus, and Continue stays disabled. Fixing the number and choosing a reason
+# enables Continue. Nothing is sent.
+appId: com.trailmonitortags.scanner.demo
+name: Report a tag - validation error
+tags:
+  - report-tag
+---
+- runFlow: ../_shared/launch-clean.yaml
+- runFlow: ../_shared/activate-demo-device.yaml
+- runFlow: _helpers/open-report-tag.yaml
+- tapOn:
+    id: 'report-tag-number-input'
+- inputText: 'ABC'
+- runFlow: _helpers/dismiss-keyboard.yaml
+- tapOn:
+    id: 'report-tag-reason-damaged'
+- extendedWaitUntil:
+    visible:
+      id: 'report-tag-number-error'
+    timeout: 5000
+- assertVisible: 'Enter the number printed on the tag, starting with TM-.'
+- assertVisible:
+    id: 'report-tag-continue-button'
+    enabled: false
+- takeScreenshot: report-tag-validation-error
+# Tapping the disabled Continue does nothing: still on the form.
+- tapOn:
+    id: 'report-tag-continue-button'
+- assertNotVisible:
+    id: 'report-tag-confirm'
+# Fix the number (lowercase is accepted: it is uppercased).
+- tapOn:
+    id: 'report-tag-number-input'
+- eraseText: 10
+- inputText: 'tm-00000007'
+- runFlow: _helpers/dismiss-keyboard.yaml
+- assertNotVisible:
+    id: 'report-tag-number-error'
+- assertVisible:
+    id: 'report-tag-continue-button'
+    enabled: true
+- tapOn:
+    id: 'report-tag-continue-button'
+- extendedWaitUntil:
+    visible:
+      id: 'report-tag-confirm'
+    timeout: 5000
+- assertVisible: 'Inventory number, TM-00000007'
+# Back to the form, then Cancel leaves without sending.
+- tapOn:
+    id: 'report-tag-back-button'
+- tapOn:
+    id: 'report-tag-cancel-button'
+- extendedWaitUntil:
+    visible:
+      id: 'home-report-tag-button'
+    timeout: 10000

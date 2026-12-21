@@ -7,6 +7,7 @@ import {
   DeviceRevokedError,
   NetworkError,
   RequestCancelledError,
+  TagConflictError,
   TagNotFoundError,
 } from '../../src/api/errors';
 import { HttpApiClient, normalizeApiBaseUrl } from '../../src/api/HttpApiClient';
@@ -241,6 +242,144 @@ describe('HttpApiClient requests', () => {
     expect(recordedRequests.map((recordedRequest) => recordedRequest.redirect)).toEqual(
       Array(3).fill('error'),
     );
+  });
+});
+
+describe('HttpApiClient reportTag', () => {
+  const reportRequest = { inventoryNumber: 'TM-00000001', reason: 'damaged' } as const;
+  const reportedResponse = () =>
+    jsonResponse(200, {
+      data: {
+        status: 'reported',
+        inventory_number: 'TM-00000001',
+        reason: 'tag_damaged',
+        tag_status: 'revoked',
+        rider_status: 'tag_damaged',
+      },
+    });
+
+  it('posts exactly inventory_number and reason with the bearer header to the report path', async () => {
+    const { client, recordedRequests } = createClient(reportedResponse);
+
+    await expect(client.reportTag(reportRequest, credentials)).resolves.toEqual({
+      status: 'reported',
+    });
+
+    expect(recordedRequests).toHaveLength(1);
+    const [recordedRequest] = recordedRequests;
+    expect(recordedRequest.url).toBe(`${API_BASE_URL}/api/v1/tags/report-damage`);
+    expect(recordedRequest.method).toBe('POST');
+    expect(recordedRequest.headers.Authorization).toBe(`Bearer ${syntheticBearerValue}`);
+    expect(recordedRequest.headers['Content-Type']).toBe('application/json');
+    expect(recordedRequest.redirect).toBe('error');
+    expect(JSON.parse(recordedRequest.body ?? '')).toEqual({
+      inventory_number: 'TM-00000001',
+      reason: 'damaged',
+    });
+    expect(Object.keys(JSON.parse(recordedRequest.body ?? '') as object).sort()).toEqual([
+      'inventory_number',
+      'reason',
+    ]);
+  });
+
+  it.each(['damaged', 'lost', 'stolen'] as const)(
+    'sends the reason %s unchanged',
+    async (reason) => {
+      const { client, recordedRequests } = createClient(reportedResponse);
+
+      await client.reportTag({ inventoryNumber: 'TM-00000001', reason }, credentials);
+
+      expect((JSON.parse(recordedRequests[0].body ?? '') as { reason: string }).reason).toBe(
+        reason,
+      );
+    },
+  );
+
+  it('returns already_reported for a repeat', async () => {
+    const { client } = createClient(() =>
+      jsonResponse(200, { data: { status: 'already_reported' } }),
+    );
+
+    await expect(client.reportTag(reportRequest, credentials)).resolves.toEqual({
+      status: 'already_reported',
+    });
+  });
+
+  it('rejects an unknown success status with a schema_mismatch ContractError', async () => {
+    const { client } = createClient(() => jsonResponse(200, { data: { status: 'replaced' } }));
+
+    const error = await client.reportTag(reportRequest, credentials).catch((e: unknown) => e);
+
+    expect(error).toBeInstanceOf(ContractError);
+    expect((error as ContractError).problem).toBe('schema_mismatch');
+  });
+
+  it.each([
+    [401, DeviceRevokedError],
+    [403, ClubInactiveError],
+    [404, TagNotFoundError],
+    [409, TagConflictError],
+    [422, ContractError],
+    [429, NetworkError],
+    [500, NetworkError],
+    [418, ContractError],
+  ] as const)('maps HTTP %i to %p without reading the body', async (httpStatus, expectedClass) => {
+    const { client, recordedRequests } = createClient(
+      () =>
+        new Response('{"reason":"tag_not_found","inventory_number":"TM-00000001"}', {
+          status: httpStatus,
+        }),
+    );
+
+    const error = await client.reportTag(reportRequest, credentials).catch((e: unknown) => e);
+
+    expect(error).toBeInstanceOf(expectedClass);
+    expect((error as { httpStatus?: number }).httpStatus).toBe(httpStatus);
+    expect((error as Error).message).not.toContain('TM-00000001');
+    expect(recordedRequests).toHaveLength(1);
+  });
+
+  it('never retries a server error or a timeout', async () => {
+    const { client, recordedRequests } = createClient(
+      () => new Response('', { status: 503 }),
+      () => reportedResponse(),
+    );
+
+    await expect(client.reportTag(reportRequest, credentials)).rejects.toBeInstanceOf(NetworkError);
+
+    expect(recordedRequests).toHaveLength(1);
+  });
+
+  it('times out after 10 s with NetworkError(timeout) and does not retry', async () => {
+    jest.useFakeTimers();
+    try {
+      const { client, recordedRequests } = createClient(neverSettles);
+      const settledOutcome = client.reportTag(reportRequest, credentials).then(
+        () => 'resolved',
+        (e: unknown) => e,
+      );
+
+      await jest.advanceTimersByTimeAsync(9_999);
+      expect(recordedRequests[0].signal?.aborted).toBe(false);
+      await jest.advanceTimersByTimeAsync(1);
+
+      const error = await settledOutcome;
+      expect(error).toBeInstanceOf(NetworkError);
+      expect((error as NetworkError).failureKind).toBe('timeout');
+      expect(recordedRequests).toHaveLength(1);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('rejects with RequestCancelledError when the caller aborts mid-request', async () => {
+    const abortController = new AbortController();
+    const { client } = createClient(neverSettles);
+
+    const pendingReport = client.reportTag(reportRequest, credentials, abortController.signal);
+    abortController.abort();
+
+    await expect(pendingReport).rejects.toBeInstanceOf(RequestCancelledError);
   });
 });
 

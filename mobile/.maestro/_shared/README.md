@@ -87,7 +87,7 @@ lacks it, `Your club’s details download in the next step.` shows instead), `id
 
 **Tab bar:** `Home`, `History`, `Settings` (tap by text). The camera is the full-screen route `/scan`, opened from Home (`id: home-scan-button`); `id: scanner-home-button` leaves it.
 
-**Home tab:** `id: home-scan-button`, `id: today-scan-count` (label `0 scans today` / `1 scan today` / `N scans today`), header with club cluster and connectivity pill.
+**Home tab:** `id: home-scan-button`, `id: home-report-tag-button` (`Report a tag`, opens `/report-tag`), `id: today-scan-count` (label `0 scans today` / `1 scan today` / `N scans today`), header with club cluster and connectivity pill.
 
 **Camera (`/scan`)**
 
@@ -131,6 +131,18 @@ result panel's button has the same text, so wait for this id), `id: emergency-ca
   Use `id: 'history-row-.*'` plus `text:` (or tap the label regex) to open a row.
 - Failed re-auth: `id: history-reauth-failed`, a banner over the top of the list (rows do not move)
   with `Couldn’t confirm it’s you. Tap the scan again to view the emergency contact.` and a `Dismiss` button.
+
+**Report a tag** (`/report-tag`, flows in `report-tag/`): `id: report-tag-screen`, title `Report a tag`.
+Form: `id: report-tag-number-input` (label `Inventory number`; `hideKeyboard` fails here in the Simulator, so tap the title via `report-tag/_helpers/dismiss-keyboard.yaml` after `inputText`),
+`id: report-tag-number-error` (`Enter the number printed on the tag, starting with TM-.`, shown after the field loses focus),
+radio rows `id: report-tag-reason-damaged|lost|stolen` (`Damaged` / `Lost` / `Stolen`, `selected` when chosen),
+`id: report-tag-continue-button` (`Continue`, disabled until a valid number and a reason), `id: report-tag-cancel-button`.
+Confirm step: `id: report-tag-confirm` (rows are single elements labelled `Inventory number, TM-...` and `Reason, Damaged`; also `This revokes the tag now. The rider needs a replacement.`),
+`id: report-tag-send-button` (`Send report`), `id: report-tag-back-button` (`Back`).
+Result: `id: report-tag-result` with the title (`Tag reported`, `Already reported`, `Tag not found`,
+`Tag cannot be reported`, ...); success shows `id: report-tag-done-button` (`Done`); failure shows
+`id: report-tag-close-button` (`Close`, always); plus `id: report-tag-edit-number-button` (`Edit number`, 404 and 422, returns to the form with the number kept) or `id: report-tag-try-again-button` (`Try again`, offline/timeout/429/unknown only). 409 and 403 show only Close.
+Demo fixture numbers: `TM-00000001` (repeat = already reported), `TM-00000404` (404), `TM-00000409` (409); the fake's state lasts one app launch.
 
 **Settings tab** (labels are `<label>, <value>`)
 

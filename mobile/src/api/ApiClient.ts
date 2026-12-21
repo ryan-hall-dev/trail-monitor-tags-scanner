@@ -49,6 +49,21 @@ export interface RosterDownload {
   entries: RosterEntry[];
 }
 
+// 'missing' exists on the backend (stored as 'lost') but the app never sends it.
+export type ReportTagReason = 'damaged' | 'lost' | 'stolen';
+
+export interface ReportTagRequest {
+  // The printed inventory number (TM-...). Identifies the tag; never logged.
+  inventoryNumber: string;
+  reason: ReportTagReason;
+}
+
+// Only 'reported' and 'already_reported' (a safe repeat) are successes; any other backend status is a
+// ContractError, so a result never claims the tag is blocked when the backend did not say so.
+export interface ReportTagResult {
+  status: 'reported' | 'already_reported';
+}
+
 export interface ApiClient {
   activateDevice(request: ActivateDeviceRequest, signal?: AbortSignal): Promise<DeviceActivation>;
   lookupTag(
@@ -57,4 +72,11 @@ export interface ApiClient {
     signal?: AbortSignal,
   ): Promise<TagLookupResult>;
   downloadRoster(credentials: ApiCredentials, signal?: AbortSignal): Promise<RosterDownload>;
+  // Revokes the tag on the backend. Online only; never retried by the client (a repeat is safe, so
+  // the caller retries by user action).
+  reportTag(
+    request: ReportTagRequest,
+    credentials: ApiCredentials,
+    signal?: AbortSignal,
+  ): Promise<ReportTagResult>;
 }

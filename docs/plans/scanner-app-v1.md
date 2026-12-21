@@ -55,7 +55,7 @@ Marshals, entrance staff and responders can scan a rider's QR tag on an iPhone a
   - The `ApiClient` interface has an `HttpApiClient` (real) and a `FakeApiClient`, chosen in one factory.
   - The factory selects the fake with an inline `if (process.env.EXPO_PUBLIC_DEMO_MODE === '1') { require(...) }`, never a top-level import.
   - A production-bundle grep for a sentinel string (`TMT_DEMO_FIXTURE_SENTINEL` + a fixture rider name) proves exclusion.
-  - Requests send exactly the contract fields: activate sends `activation_code`, `device_name`, `platform`; lookup sends `qr_id`. Never rider data, GPS or scan records.
+  - Requests send exactly the contract fields: activate sends `activation_code`, `device_name`, `platform`; lookup sends `qr_id`. (Added later by `report-tag.md`: report-damage sends exactly `inventory_number` and `reason`.) Never rider data, GPS or scan records.
 - **Error mapping:** one table in `errors.ts`, verified from the backend source on 2026-12-17 (success shapes confirmed live in 6.1). Updated 2026-12-18: see the dated note at the end of this plan (403 = cluster has no active clubs, 404 = Tag not found). Only the status is read, never the body.
   - Activate: only 422 (every bad, used or expired code, one identical body) maps to `ActivationCodeRejectedError`; 429 maps to `ActivationRateLimitedError`. These **never wipe**. A 404 (wrong URL, dead tunnel) is an unexpected status ("Couldn’t reach the server").
   - Authed endpoints: 401 maps to `DeviceRevokedError` (wipe). 403 means the club is inactive: `ClubInactiveError`, no wipe, no roster fallback; the scan is Unable to verify (club inactive) and Settings shows the same message on a failed sync. A revoked tag is a 200, never an error.

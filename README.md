@@ -11,9 +11,9 @@ The app lives in [`mobile/`](mobile/). Setup, commands and tests are in [`mobile
 ## How it fits with the backend
 
 - The Trail Monitor Tags platform (owned by Ryan's dad) owns riders, tags, clubs, activation codes and revocation.
-- The app only uses three API calls: **activate** a device, **look up a tag**, **download the roster** (the offline list of tags).
+- The app only uses four API calls: **activate** a device, **look up a tag**, **download the roster** (the offline list of tags), **report a tag** as damaged, lost or stolen.
 - The backend stores no scans. The scan history lives only on the phone and clears at local midnight.
-- The app never sends rider data, GPS or scan records to the backend.
+- The app never sends rider data, GPS or scan records to the backend. A tag report sends only the printed inventory number and a reason (damaged, lost or stolen).
 - Offline, the app checks the tag against an encrypted copy of the roster that expires after about 24 hours.
 
 ## Repo map

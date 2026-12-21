@@ -113,6 +113,7 @@ Status: implemented by dad, who ran no automated tests and made no live API requ
 | Activate    | `POST /api/v1/scanner/activate` (no token) | Body: `activation_code`, `device_name`, `platform` (ios/android). Returns `scanner_uuid` + `authentication_token`. Store in iOS Keychain                                                               |
 | Look up tag | `POST /api/v1/tags/lookup`                 | `Authorization: Bearer <token>`, body `qr_id` (64-char hex). Returns `tag_status` (valid/revoked/expired), `rider_name`, `club_name`, `ice_name`, `ice_phone`. Only the scanner's own club is searched |
 | Roster      | `GET /api/v1/scanner/roster`               | Bearer token. Returns SHA-256 hashes of QR IDs, rider + ICE details, statuses, `valid_until` (24 h ahead)                                                                                              |
+| Report tag  | `POST /api/v1/tags/report-damage`          | **From dad (2026-12-21), not exercised live.** `Authorization: Bearer <token>`, body `inventory_number` (`TM-...`) + `reason` (`damaged`, `lost` or `stolen`; the app never sends `missing`). Success (wrapped in `data`): `status` `reported` or `already_reported` (repeat is safe), plus `inventory_number`, `reason`, `tag_status`, `rider_status`. Revokes the tag at once; the app reads only `status` |
 | Revoke      | Platform admin panel (no app endpoint)     | Backend rejects the device's next request. Reinstating needs a new code, which gives a new UUID and token                                                                                              |
 
 ### Verified wire contract (from backend source 2026-12-17; success shapes confirmed by the live run 6.1 on 2026-12-17)
@@ -127,6 +128,13 @@ Every success body is wrapped in `data`. Error bodies are Laravel JSON (`{"messa
 
 - `tag_status` is `valid`, `revoked` or `expired` only. A not-yet-valid tag also reports `expired`. A revoked **tag** is a normal 200 with `tag_status: "revoked"`, never an error.
 - Scanner middleware (roster + lookup): `401 {"message": "Scanner authentication required." | "Scanner is not authorized."}` = missing/unknown token or revoked device (the app wipes). `403` = the scanner's cluster has no active clubs (2026-12-18; was "club inactive"). The app does **not** wipe; Unable to verify "No active clubs" ("This scanner has no active clubs. Ask your platform admin."). `429` = throttled (temporary failure; offline fallback / retry later).
+- **Report tag errors (`POST /api/v1/tags/report-damage`) - from dad 2026-12-21, NOT exercised live** (the endpoint is built but untested; not yet read from his repo). The app reads only the status:
+  - `401` token missing, malformed, unknown or revoked (wipe, as elsewhere)
+  - `403` the scanner's cluster has no active clubs (no wipe)
+  - `404` no tag with that inventory number in the scanner's cluster; a tag in another cluster also gives 404 (generic wording)
+  - `409` tag already replaced, OR already reported with a different reason (one combined message; **this endpoint only**, lookup and roster still map 409 to a generic failure)
+  - `422` malformed: inventory number missing or not `TM-...`, or reason missing/unsupported
+  - `429` not listed by dad; any other status is a generic failure
 - `reason` (2026-12-18, from source) is free text; the app knows `expired`, `not_yet_valid`, `rider_inactive`, `rider_cancelled`, `tag_revoked`, `tag_damaged`. `tag_status` still drives the screen and `reason` only the detail line; `result` is not read.
 - Roster `qr_id_hash` = sha256 of the lowercase 64-hex QR text (as the app hashes).
 - Still unconfirmed (dad): error statuses not exercised live, behaviour against the live DB and RLS, and the two open questions in the plan Log of 2026-12-17.

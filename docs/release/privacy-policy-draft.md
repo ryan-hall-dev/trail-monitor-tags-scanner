@@ -15,6 +15,7 @@ The Trail Monitor Tags Scanner is used by marshals, entrance staff and responder
 - **Activation code** (once, when the scanner is activated).
 - **Device model name and platform** (for example "iPhone 16", "iOS"). We do not send the name you gave your phone.
 - **Scanned QR text**, when you scan a tag while online, so the platform can look the tag up.
+- **When you report a tag as damaged, lost or stolen:** the tag's printed inventory number and the reason you pick. The platform then blocks that tag and arranges a replacement. No rider name or other rider details are sent.
 - **An authentication token**, with each request, so the platform knows the scanner is activated.
 
 The platform sends back: an identifier for the scanner (issued at activation, stored on the device and not sent back to the platform by the app), the club name, and for a scanned tag, the rider's name, club, tag status and emergency contact details. For offline use it also sends the day's roster.
@@ -32,7 +33,7 @@ Scan history (including its stored result snapshots) is cleared at local midnigh
 
 - **Your location (GPS).** The app does not use or send it.
 - **Your scan history.** It stays on the device and is not uploaded.
-- Any rider data from your device back to the platform.
+- Any rider data from your device back to the platform. A tag report contains only the printed inventory number and the reason, not who the rider is.
 
 ## Camera and Face ID
 

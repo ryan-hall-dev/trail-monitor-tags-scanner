@@ -1,9 +1,13 @@
-import type { ApiCredentials } from '../../src/api/ApiClient';
+import * as createApiClientModule from '../../src/api/createApiClient';
+import { lazySharedApiClient } from '../../src/app-shell/AppShellProvider';
+import type { ApiClient, ApiCredentials } from '../../src/api/ApiClient';
 import {
   ActivationCodeRejectedError,
+  ContractError,
   DeviceRevokedError,
   NetworkError,
   RequestCancelledError,
+  TagConflictError,
   TagNotFoundError,
 } from '../../src/api/errors';
 import {
@@ -17,6 +21,11 @@ import {
   DEMO_ACCEPTED_ACTIVATION_CODE,
   DEMO_FIXTURE_DISTINCTIVE_RIDER_NAME,
   DEMO_FIXTURE_SENTINEL,
+  DEMO_REPORT_INVENTORY_NUMBER_CONFLICT,
+  DEMO_REPORT_INVENTORY_NUMBER_MALFORMED,
+  DEMO_REPORT_INVENTORY_NUMBER_NOT_FOUND,
+  DEMO_REPORT_INVENTORY_NUMBER_REPORTED,
+  DEMO_REPORT_INVENTORY_NUMBER_SERVER_ERROR,
   DEMO_SCANNER_UUID,
   DEMO_UNREGISTERED_QR_TEXT,
   DEMO_CLUB_CLUSTER_NAME,
@@ -216,5 +225,94 @@ describe('FakeApiClient switches', () => {
 
   it('exposes the bundle-check sentinel', () => {
     expect(createFakeClient().demoFixtureSentinel).toBe(DEMO_FIXTURE_SENTINEL);
+  });
+});
+
+describe('FakeApiClient reportTag', () => {
+  async function reportInventoryNumber(
+    inventoryNumber: string,
+    fakeApiClient = createFakeClient(),
+  ) {
+    const credentials = await activateDemoDevice(fakeApiClient);
+    return fakeApiClient.reportTag({ inventoryNumber, reason: 'damaged' }, credentials);
+  }
+
+  it('reports a tag, then answers already_reported on a repeat', async () => {
+    const fakeApiClient = createFakeClient();
+
+    await expect(
+      reportInventoryNumber(DEMO_REPORT_INVENTORY_NUMBER_REPORTED, fakeApiClient),
+    ).resolves.toEqual({ status: 'reported' });
+    await expect(
+      reportInventoryNumber(DEMO_REPORT_INVENTORY_NUMBER_REPORTED, fakeApiClient),
+    ).resolves.toEqual({ status: 'already_reported' });
+  });
+
+  it('reports any other TM- number', async () => {
+    await expect(reportInventoryNumber('TM-00012345')).resolves.toEqual({ status: 'reported' });
+  });
+
+  it('answers 404 as tag not found', async () => {
+    await expect(
+      reportInventoryNumber(DEMO_REPORT_INVENTORY_NUMBER_NOT_FOUND),
+    ).rejects.toBeInstanceOf(TagNotFoundError);
+  });
+
+  it('answers 409 as a tag conflict', async () => {
+    await expect(
+      reportInventoryNumber(DEMO_REPORT_INVENTORY_NUMBER_CONFLICT),
+    ).rejects.toBeInstanceOf(TagConflictError);
+  });
+
+  it('answers 422 as an unexpected-status contract error, like the real client', async () => {
+    const error = await reportInventoryNumber(DEMO_REPORT_INVENTORY_NUMBER_MALFORMED).catch(
+      (caught: unknown) => caught,
+    );
+
+    expect(error).toBeInstanceOf(ContractError);
+    expect(error).toMatchObject({ httpStatus: 422 });
+  });
+
+  it('answers the 503 number as a server error', async () => {
+    const error = await reportInventoryNumber(DEMO_REPORT_INVENTORY_NUMBER_SERVER_ERROR).catch(
+      (caught: unknown) => caught,
+    );
+
+    expect(error).toBeInstanceOf(NetworkError);
+    expect(error).toMatchObject({ failureKind: 'server_error' });
+  });
+
+  it('fails like a revoked device or a dropped connection', async () => {
+    const fakeApiClient = createFakeClient();
+    const credentials = await activateDemoDevice(fakeApiClient);
+    const request = { inventoryNumber: 'TM-00000001', reason: 'lost' } as const;
+
+    updateFakeApiScenario({ isDeviceRevoked: true });
+    await expect(fakeApiClient.reportTag(request, credentials)).rejects.toBeInstanceOf(
+      DeviceRevokedError,
+    );
+    updateFakeApiScenario({ isDeviceRevoked: false, isNetworkOffline: true });
+    await expect(fakeApiClient.reportTag(request, credentials)).rejects.toMatchObject({
+      failureKind: 'connection_failed',
+    });
+  });
+});
+
+describe('lazySharedApiClient reportTag', () => {
+  it('delegates to the shared client resolved at call time', async () => {
+    const reportTag = jest.fn(async () => ({ status: 'reported' as const }));
+    const getSharedApiClientSpy = jest
+      .spyOn(createApiClientModule, 'getSharedApiClient')
+      .mockReturnValue({ reportTag } as unknown as ApiClient);
+    const request = { inventoryNumber: 'TM-00000001', reason: 'stolen' } as const;
+    const credentials = { authenticationToken: 'x' };
+    const signal = new AbortController().signal;
+
+    await expect(lazySharedApiClient.reportTag(request, credentials, signal)).resolves.toEqual({
+      status: 'reported',
+    });
+
+    expect(reportTag).toHaveBeenCalledWith(request, credentials, signal);
+    getSharedApiClientSpy.mockRestore();
   });
 });

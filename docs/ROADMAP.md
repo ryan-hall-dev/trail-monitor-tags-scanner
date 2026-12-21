@@ -9,3 +9,4 @@ Status: draft | planned | in-progress | blocked | done
 | TestFlight release (internal) | [plan](plans/testflight-release.md), [checklist](release/testflight-checklist.md) | done (manual release steps pending) | feature/testflight-release |
 | API scan results alignment | [plan](plans/api-scan-results-alignment.md) | done | feature/api-scan-results-alignment |
 | Home scan flow | [plan](plans/home-scan-flow.md) | done | feature/home-scan-flow |
+| Report a tag (damaged, lost, stolen) | [plan](plans/report-tag.md) | in-progress | feature/report-tag |

@@ -1,0 +1,28 @@
+# Report a tag, 409: TM-00000409 shows "Tag cannot be reported" with the contact-the-admin text.
+# Close (the only button for 409) leaves the screen and returns to Home.
+appId: com.trailmonitortags.scanner.demo
+name: Report a tag - conflict
+tags:
+  - report-tag
+---
+- runFlow: ../_shared/launch-clean.yaml
+- runFlow: ../_shared/activate-demo-device.yaml
+- runFlow: _helpers/open-report-tag.yaml
+- runFlow:
+    file: _helpers/send-report.yaml
+    env:
+      INVENTORY_NUMBER: 'TM-00000409'
+- assertVisible: 'Tag cannot be reported'
+- assertVisible: 'This tag was already replaced, or already reported with a different reason. Contact the platform admin.'
+- assertNotVisible: 'Tag reported'
+- takeScreenshot: report-tag-conflict
+- assertNotVisible:
+    id: 'report-tag-try-again-button'
+- assertNotVisible:
+    id: 'report-tag-edit-number-button'
+- tapOn:
+    id: 'report-tag-close-button'
+- extendedWaitUntil:
+    visible:
+      id: 'home-report-tag-button'
+    timeout: 10000

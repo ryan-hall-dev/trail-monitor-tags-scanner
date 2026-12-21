@@ -9,6 +9,7 @@ import {
   ContractError,
   DeviceRevokedError,
   NetworkError,
+  TagConflictError,
   TagNotFoundError,
 } from '../../src/api/errors';
 import { HttpApiClient } from '../../src/api/HttpApiClient';
@@ -108,6 +109,29 @@ const AUTH_REQUIRED_401_BODY = '{"message": "Scanner authentication required."}'
 const NOT_AUTHORIZED_401_BODY = '{"message": "Scanner is not authorized."}';
 const CLUB_INACTIVE_403_BODY = '{"message": "This cluster has no active clubs."}';
 const TAG_NOT_FOUND_404_BODY = '{"message": "Tag not found."}';
+// reportTag bodies: from dad's message 2026-12-21, NOT exercised live (ASSUMED).
+const REPORT_TAG_200_BODY = `{
+  "data": {
+    "status": "reported",
+    "inventory_number": "TM-00000001",
+    "reason": "tag_damaged",
+    "tag_status": "revoked",
+    "rider_status": "tag_damaged"
+  }
+}`;
+const REPORT_TAG_ALREADY_REPORTED_200_BODY = REPORT_TAG_200_BODY.replace(
+  '"reported"',
+  '"already_reported"',
+);
+const REPORT_TAG_404_BODY = '{"message": "Tag not found.", "reason": "tag_not_found"}';
+const REPORT_TAG_409_BODY = '{"message": "Tag already replaced."}';
+const REPORT_TAG_422_BODY = `{
+  "message": "The inventory number field format is invalid.",
+  "errors": { "inventory_number": ["The inventory number field format is invalid."] }
+}`;
+const DEVICE_REVOKED_401_BODY =
+  '{"message": "Scanner is not authorized.", "reason": "device_revoked"}';
+
 const LOOKUP_422_BODY = `{
   "message": "The qr id field format is invalid.",
   "errors": { "qr_id": ["The qr id field format is invalid."] }
@@ -181,6 +205,8 @@ describe('every error status and body maps to one outcome (through HttpApiClient
   const lookup = (client: HttpApiClient) =>
     client.lookupTag({ qrId: QR_TEXT.toLowerCase() }, credentials);
   const roster = (client: HttpApiClient) => client.downloadRoster(credentials);
+  const reportTag = (client: HttpApiClient) =>
+    client.reportTag({ inventoryNumber: 'TM-00000001', reason: 'damaged' }, credentials);
 
   function clientAnswering(httpStatus: number, body: string): HttpApiClient {
     return new HttpApiClient({
@@ -232,6 +258,16 @@ describe('every error status and body maps to one outcome (through HttpApiClient
     ],
     ['roster 403 club inactive', roster, 403, CLUB_INACTIVE_403_BODY, ClubInactiveError],
     ['roster 429 throttle', roster, 429, THROTTLE_429_BODY, NetworkError],
+    // 409 is a conflict on reportTag only.
+    ['lookup 409 stays unexpected', lookup, 409, REPORT_TAG_409_BODY, ContractError],
+    ['roster 409 stays unexpected', roster, 409, REPORT_TAG_409_BODY, ContractError],
+    ['reportTag 401 revoked device', reportTag, 401, DEVICE_REVOKED_401_BODY, DeviceRevokedError],
+    ['reportTag 403 club inactive', reportTag, 403, CLUB_INACTIVE_403_BODY, ClubInactiveError],
+    ['reportTag 404 tag not found', reportTag, 404, REPORT_TAG_404_BODY, TagNotFoundError],
+    ['reportTag 409 conflict', reportTag, 409, REPORT_TAG_409_BODY, TagConflictError],
+    ['reportTag 422 malformed', reportTag, 422, REPORT_TAG_422_BODY, ContractError],
+    ['reportTag 429 throttle', reportTag, 429, THROTTLE_429_BODY, NetworkError],
+    ['reportTag 500 server error', reportTag, 500, '', NetworkError],
   ] as const)('%s', async (_description, callEndpoint, httpStatus, body, expectedErrorClass) => {
     const error = await callEndpoint(clientAnswering(httpStatus, body)).catch(
       (caughtError: unknown) => caughtError,
@@ -258,5 +294,11 @@ describe('every error status and body maps to one outcome (through HttpApiClient
     await expect(roster(clientAnswering(200, ROSTER_200_BODY))).resolves.toMatchObject({
       validUntil: '2026-12-18T10:00:00+00:00',
     });
+    await expect(reportTag(clientAnswering(200, REPORT_TAG_200_BODY))).resolves.toEqual({
+      status: 'reported',
+    });
+    await expect(
+      reportTag(clientAnswering(200, REPORT_TAG_ALREADY_REPORTED_200_BODY)),
+    ).resolves.toEqual({ status: 'already_reported' });
   });
 });

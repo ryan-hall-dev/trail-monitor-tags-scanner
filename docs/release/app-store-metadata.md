@@ -48,14 +48,16 @@ Declare data types, each: **Used for App Functionality**, **Linked to the user's
 | Name | Rider name shown in scan results, held on the device | Received from the platform. DRAFT: rider name is received from the platform and held on the device only (never sent back); dad's team decides whether Apple's "collected" applies. The manifest in `app.config.ts` declares it conservatively |
 | Phone Number | Rider's emergency contact number | Received from the platform, used to place a call. DRAFT: held on the device only (never sent back); dad's team decides whether Apple's "collected" applies. The manifest in `app.config.ts` declares it conservatively |
 
+> **OPEN QUESTION for Ryan and dad (confirm before the next release):** the app now sends a tag inventory number and a reason to the backend. Does the App Privacy label need an "Identifier" answer (for example Device ID or Other Identifiers) for it? Our reading: the number identifies a tag, not a person or device, and is sent only for app functionality, so probably no new data type, but the backend may link it to the reporting scanner via the bearer token. Decide and, if yes, add the matching entry to `ios.privacyManifests.NSPrivacyCollectedDataTypes` in `mobile/app.config.ts`. Until confirmed, do not ship a build with the report feature to TestFlight/App Store.
+
 Other answers:
 
 - Tracking: No. No data is used to track users across apps or sites.
 - Analytics, advertising, third-party SDKs that collect data: none.
 - GPS / precise or coarse location: not collected, never leaves the device (the app does not send it).
 - Scan history: stays on the device only, never sent to the backend.
-- Rider data from the device back to the backend: never sent.
-- Sent to the platform: activation code, generic device model name and platform (activate); the scanned QR text (online lookup); the roster download (authenticated by the bearer token only, no request body); the bearer token with each authenticated request. The scanner UUID is not sent after activation.
+- Rider data from the device back to the backend: never sent. The tag report (inventory number and reason) is not rider data: it identifies a tag, not a person.
+- Sent to the platform: activation code, generic device model name and platform (activate); the scanned QR text (online lookup); the printed tag inventory number and a reason damaged/lost/stolen (report a tag, `POST /api/v1/tags/report-damage`); the roster download (authenticated by the bearer token only, no request body); the bearer token with each authenticated request. The scanner UUID is not sent after activation.
 - The privacy manifest in the app (`ios.privacyManifests.NSPrivacyCollectedDataTypes`) must match these answers.
 
 ## Export compliance (DRAFT, outcome to be recorded in ADR 0003)

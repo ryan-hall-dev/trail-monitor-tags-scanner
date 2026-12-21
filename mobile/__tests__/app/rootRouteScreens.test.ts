@@ -45,6 +45,10 @@ describe('ROOT_ROUTE_SCREEN_NAMES', () => {
     expect(declaredScreenNames.filter((name) => !existingScreenNames.includes(name))).toEqual([]);
   });
 
+  it('gates the report-tag route behind the unlocked tabs group', () => {
+    expect(ROOT_ROUTE_SCREEN_NAMES.tabs).toContain('report-tag');
+  });
+
   it('declares each screen behind exactly one gate', () => {
     expect(new Set(declaredScreenNames).size).toBe(declaredScreenNames.length);
   });

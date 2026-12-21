@@ -2,6 +2,7 @@ import { logger } from '../../src/logging/logger';
 import {
   activateResponseSchema,
   lookupResponseSchema,
+  reportTagResponseSchema,
   rosterResponseSchema,
   type RosterResponseWireBody,
 } from '../../src/api/schemas';
@@ -271,5 +272,43 @@ describe('activateResponseSchema club cluster', () => {
     expect(
       activateResponseSchema.parse({ data: { ...activation, club_name: 'Old' } }),
     ).not.toHaveProperty('clubName');
+  });
+});
+
+describe('reportTagResponseSchema', () => {
+  const reportedData = {
+    inventory_number: 'TM-00000001',
+    reason: 'tag_damaged',
+    tag_status: 'revoked',
+    rider_status: 'tag_damaged',
+  };
+
+  it.each(['reported', 'already_reported'] as const)('accepts status %s', (status) => {
+    expect(reportTagResponseSchema.parse({ data: { ...reportedData, status } })).toEqual({
+      status,
+    });
+  });
+
+  it('reads only the status and exposes no other field', () => {
+    expect(
+      Object.keys(reportTagResponseSchema.parse({ data: { ...reportedData, status: 'reported' } })),
+    ).toEqual(['status']);
+  });
+
+  it.each([['replaced'], ['REPORTED'], [''], ['pending']])(
+    'rejects the unknown status %j instead of treating it as success',
+    (status) => {
+      const parsed = reportTagResponseSchema.safeParse({ data: { ...reportedData, status } });
+      expect(parsed.success).toBe(false);
+    },
+  );
+
+  it.each([
+    ['an unwrapped body', { status: 'reported' }],
+    ['a missing status', { data: {} }],
+    ['a non-string status', { data: { status: 1 } }],
+    ['a null status', { data: { status: null } }],
+  ])('rejects %s', (_description, wireBody) => {
+    expect(reportTagResponseSchema.safeParse(wireBody).success).toBe(false);
   });
 });

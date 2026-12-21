@@ -4,10 +4,11 @@
 // - TagNotFoundError: unknown tag (Invalid QR "Tag not found"), no fallback.
 // - DeviceRevokedError: the only error that leads to a device wipe.
 // - ClubInactiveError: the scanner's cluster has no active clubs; never wipes, never uses the roster.
+// - TagConflictError: reportTag 409 (tag already replaced, or already reported with another reason).
 // - ActivationCode*Error: shown on the activation screen; they never wipe.
 // Messages never quote request or response content (they could hold personal data).
 
-export type ApiEndpointName = 'activate' | 'lookup' | 'roster';
+export type ApiEndpointName = 'activate' | 'lookup' | 'roster' | 'reportTag';
 
 export abstract class ApiError extends Error {
   // A constant-style code the central logger is allowed to log.
@@ -63,6 +64,16 @@ export class TagNotFoundError extends ApiError {
   constructor(readonly httpStatus: number) {
     super(`The tag was not found for this cluster (HTTP ${httpStatus}).`);
     this.name = 'TagNotFoundError';
+  }
+}
+
+// reportTag 409: the tag was already replaced, or already reported with a different reason (the two
+// cannot be told apart from the status). Only the reportTag endpoint maps 409 here.
+export class TagConflictError extends ApiError {
+  readonly code = 'TAG_CONFLICT';
+  constructor(readonly httpStatus: number) {
+    super(`The tag report conflicts with the tag's current state (HTTP ${httpStatus}).`);
+    this.name = 'TagConflictError';
   }
 }
 
@@ -123,6 +134,12 @@ export class RequestCancelledError extends ApiError {
 //   cluster has no active clubs (not a revoked device). A revoked TAG is a 200 with tag_status 'revoked'.
 // - lookup 404 = unknown tag or another cluster's tag (indistinguishable).
 // - 429 anywhere else, 5xx and 408 = temporary failure (offline fallback / retry later).
+// - reportTag (from dad 2026-12-21, NOT exercised live: ASSUMED): 401 = token missing/unknown or
+//   revoked device (the only wipe); 403 = the cluster has no active clubs; 404 = no such tag in the
+//   cluster (another cluster's tag too); 409 = tag already replaced, or already reported with a
+//   different reason (this endpoint only; lookup and roster keep 409 as unexpected); 422 = malformed
+//   inventory number or reason (kept as unexpected_status, the caller tells it apart by httpStatus
+//   422). 429 was not listed by dad: generic rate limit below.
 // - Anything else is an unexpected status (ContractError).
 // ---------------------------------------------------------------------------------------------
 
@@ -132,6 +149,7 @@ export type HttpFailureOutcome =
   | 'device_revoked'
   | 'club_inactive'
   | 'tag_not_found'
+  | 'tag_conflict'
   | 'network_server_error'
   | 'network_rate_limited'
   | 'unexpected_status';
@@ -151,6 +169,14 @@ const HTTP_FAILURE_OUTCOME_BY_ENDPOINT_AND_STATUS: {
   roster: {
     401: 'device_revoked',
     403: 'club_inactive',
+  },
+  reportTag: {
+    401: 'device_revoked',
+    403: 'club_inactive',
+    404: 'tag_not_found',
+    409: 'tag_conflict',
+    // Explicit row: a malformed number is a generic ContractError carrying httpStatus 422.
+    422: 'unexpected_status',
   },
 };
 
@@ -183,6 +209,8 @@ export function createApiErrorForOutcome(
       return new ClubInactiveError(endpointName, httpStatus);
     case 'tag_not_found':
       return new TagNotFoundError(httpStatus);
+    case 'tag_conflict':
+      return new TagConflictError(httpStatus);
     case 'network_server_error':
       return new NetworkError(endpointName, 'server_error', { httpStatus });
     case 'network_rate_limited':

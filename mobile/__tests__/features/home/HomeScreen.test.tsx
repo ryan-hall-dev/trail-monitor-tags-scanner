@@ -39,9 +39,13 @@ function CameraStandIn() {
   return <Text>Camera</Text>;
 }
 
+function ReportTagStandIn() {
+  return <Text>Report a tag screen</Text>;
+}
+
 async function renderHomeInRouter() {
   return await renderRouter(
-    { _layout: RootLayout, index: HomeScreen, scan: CameraStandIn },
+    { _layout: RootLayout, index: HomeScreen, scan: CameraStandIn, 'report-tag': ReportTagStandIn },
     { initialUrl: '/' },
   );
 }
@@ -60,7 +64,18 @@ describe('HomeScreen', () => {
     expect(screen.getByLabelText('3 scans today')).toBeTruthy();
     expect(screen.getByRole('header', { name: 'Home' })).toBeTruthy();
     expect(screen.getByTestId('home-scan-button')).toBeTruthy();
+    expect(screen.getByTestId('home-report-tag-button')).toBeTruthy();
+    expect(screen.getByText('Report a tag')).toBeTruthy();
     expect(screen.getByTestId('today-scan-count')).toBeTruthy();
+  });
+
+  it('opens the Report a tag screen when the button is tapped', async () => {
+    await renderHomeInRouter();
+    await screen.findByText('3');
+
+    await fireEvent.press(screen.getByTestId('home-report-tag-button'));
+
+    expect(await screen.findByText('Report a tag screen')).toBeTruthy();
   });
 
   it('uses the singular label for one scan', async () => {

@@ -1,0 +1,41 @@
+# Report a tag, happy path: TM-00000001 as damaged -> confirm step -> send -> "Tag reported" -> Done
+# returns to Home. Nothing is stored on the device (the report is not a scan).
+appId: com.trailmonitortags.scanner.demo
+name: Report a tag - damaged, success
+tags:
+  - report-tag
+---
+- runFlow: ../_shared/launch-clean.yaml
+- runFlow: ../_shared/activate-demo-device.yaml
+- runFlow: _helpers/open-report-tag.yaml
+- assertVisible: 'Report a tag'
+# Continue stays disabled until the number is valid.
+- assertVisible:
+    id: 'report-tag-continue-button'
+    enabled: false
+- runFlow:
+    file: _helpers/fill-form-and-continue.yaml
+    env:
+      INVENTORY_NUMBER: 'TM-00000001'
+      REASON_TEST_ID: 'report-tag-reason-damaged'
+- assertVisible: 'Inventory number, TM-00000001'
+- assertVisible: 'Reason, Damaged'
+- assertVisible: 'This revokes the tag now. The rider needs a replacement.'
+- takeScreenshot: report-tag-confirm
+- tapOn:
+    id: 'report-tag-send-button'
+- extendedWaitUntil:
+    visible:
+      id: 'report-tag-result'
+    timeout: 15000
+- assertVisible: 'Tag reported'
+- assertVisible: 'The tag is now blocked. The rider needs a replacement.'
+- takeScreenshot: report-tag-success
+- tapOn:
+    id: 'report-tag-done-button'
+- extendedWaitUntil:
+    visible:
+      id: 'home-report-tag-button'
+    timeout: 10000
+- assertNotVisible:
+    id: 'report-tag-screen'

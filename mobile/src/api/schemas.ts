@@ -9,6 +9,8 @@ import { logger } from '../logging/logger';
 import type {
   ActivateDeviceRequest,
   DeviceActivation,
+  ReportTagRequest,
+  ReportTagResult,
   RosterDownload,
   TagLookupRequest,
   TagLookupResult,
@@ -18,6 +20,9 @@ export const API_PATHS = {
   activate: '/api/v1/scanner/activate',
   lookup: '/api/v1/tags/lookup',
   roster: '/api/v1/scanner/roster',
+  // From dad's message 2026-12-21 (docs/feedback/2026-12-21-dad-damaged-tag-reporting.md); the
+  // backend is built but not exercised live.
+  reportTag: '/api/v1/tags/report-damage',
 } as const;
 
 // ---- Requests: exactly the contract fields, nothing else (never rider data, GPS or scans). ----
@@ -32,6 +37,11 @@ export interface LookupRequestWireBody {
   qr_id: string;
 }
 
+export interface ReportTagRequestWireBody {
+  inventory_number: string;
+  reason: 'damaged' | 'lost' | 'stolen';
+}
+
 export function buildActivateRequestWireBody(
   request: ActivateDeviceRequest,
 ): ActivateRequestWireBody {
@@ -44,6 +54,11 @@ export function buildActivateRequestWireBody(
 
 export function buildLookupRequestWireBody(request: TagLookupRequest): LookupRequestWireBody {
   return { qr_id: request.qrId };
+}
+
+// Exactly inventory_number and reason: no rider data, GPS or scan records. Never 'missing'.
+export function buildReportTagRequestWireBody(request: ReportTagRequest): ReportTagRequestWireBody {
+  return { inventory_number: request.inventoryNumber, reason: request.reason };
 }
 
 // ---- Responses ----
@@ -179,10 +194,31 @@ export const rosterResponseSchema = z
     return { validUntil: wire.meta.valid_until, clubName: wire.meta.club_cluster.name, entries };
   });
 
+// 200 { data: { status: "reported" | "already_reported", inventory_number, reason, tag_status:
+// "revoked", rider_status } } (from dad, not exercised live: ASSUMED). Only `status` is read. It is
+// open text on purpose: any value other than the two known successes fails the schema (ContractError),
+// so the app never shows "blocked" for a status it does not understand.
+const REPORT_TAG_SUCCESS_STATUSES = ['reported', 'already_reported'] as const;
+export const reportTagResponseSchema = z
+  .object({ data: z.object({ status: z.string() }) })
+  .transform(({ data }, context): ReportTagResult => {
+    const knownStatus = REPORT_TAG_SUCCESS_STATUSES.find((status) => status === data.status);
+    if (knownStatus === undefined) {
+      context.addIssue({
+        code: 'custom',
+        path: ['data', 'status'],
+        message: 'Unknown report status.',
+      });
+      return z.NEVER;
+    }
+    return { status: knownStatus };
+  });
+
 // The envelope accepts unknown rows (validated per row), so the rider type comes from the row schema.
 export type RosterResponseWireBody = Omit<z.input<typeof rosterResponseSchema>, 'data'> & {
   data: z.input<typeof rosterRiderSchema>[];
 };
 export type LookupRiderWireBody = z.input<typeof lookupRiderSchema>;
 export type LookupResponseWireBody = z.input<typeof lookupResponseSchema>;
+export type ReportTagResponseWireBody = z.input<typeof reportTagResponseSchema>;
 export type ActivateResponseWireBody = z.input<typeof activateResponseSchema>;

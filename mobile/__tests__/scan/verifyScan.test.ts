@@ -44,6 +44,7 @@ function createStubApiClient(lookupTag: LookupTagImplementation): ApiClient {
     activateDevice: () => Promise.reject(new Error('activateDevice is not used by verifyScan')),
     lookupTag: jest.fn(lookupTag),
     downloadRoster: () => Promise.reject(new Error('downloadRoster is not used by verifyScan')),
+    reportTag: () => Promise.reject(new Error('reportTag is not used by verifyScan')),
   };
 }
 

@@ -17,7 +17,7 @@ export const ROOT_ROUTE_SCREEN_NAMES: Readonly<Record<GatedRootRoute, readonly s
   revoked: ['revoked'],
   passcode_required: ['passcode-required'],
   lock: ['lock'],
-  tabs: ['(tabs)', 'scan', 'emergency/[historyId]'],
+  tabs: ['(tabs)', 'scan', 'report-tag', 'emergency/[historyId]'],
 };
 
 export const GATED_ROOT_ROUTES = Object.keys(ROOT_ROUTE_SCREEN_NAMES) as GatedRootRoute[];

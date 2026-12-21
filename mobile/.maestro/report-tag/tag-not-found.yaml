@@ -1,0 +1,27 @@
+# Report a tag, 404: TM-00000404 shows "Tag not found" with Edit number; Edit number returns to
+# the form with the typed number kept (no Try again for 404).
+appId: com.trailmonitortags.scanner.demo
+name: Report a tag - tag not found
+tags:
+  - report-tag
+---
+- runFlow: ../_shared/launch-clean.yaml
+- runFlow: ../_shared/activate-demo-device.yaml
+- runFlow: _helpers/open-report-tag.yaml
+- runFlow:
+    file: _helpers/send-report.yaml
+    env:
+      INVENTORY_NUMBER: 'TM-00000404'
+- assertVisible: 'Tag not found'
+- assertVisible: 'Tag not found for this device’s clubs'
+- assertNotVisible: 'Tag reported'
+- takeScreenshot: report-tag-not-found
+- assertNotVisible:
+    id: 'report-tag-try-again-button'
+- tapOn:
+    id: 'report-tag-edit-number-button'
+- extendedWaitUntil:
+    visible:
+      id: 'report-tag-number-input'
+    timeout: 5000
+- assertVisible: 'TM-00000404'

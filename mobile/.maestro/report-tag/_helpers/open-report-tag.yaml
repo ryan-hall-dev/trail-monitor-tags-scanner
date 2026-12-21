@@ -1,0 +1,11 @@
+# Helper subflow: from Home, opens the Report a tag screen and waits for the form.
+appId: com.trailmonitortags.scanner.demo
+---
+- tapOn:
+    id: 'home-report-tag-button'
+- extendedWaitUntil:
+    visible:
+      id: 'report-tag-screen'
+    timeout: 10000
+- assertVisible:
+    id: 'report-tag-number-input'

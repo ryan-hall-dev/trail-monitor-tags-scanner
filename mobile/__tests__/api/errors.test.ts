@@ -8,6 +8,7 @@ import {
   NetworkError,
   RequestCancelledError,
   resolveHttpFailureOutcome,
+  TagConflictError,
   TagNotFoundError,
 } from '../../src/api/errors';
 import { createLogger, type LogRecord } from '../../src/logging/logger';
@@ -34,6 +35,19 @@ describe('resolveHttpFailureOutcome (verified from backend source 2026-12-17)', 
     ['roster', 404, 'unexpected_status'],
     ['roster', 408, 'network_server_error'],
     ['roster', 429, 'network_rate_limited'],
+    // 409 is a conflict on reportTag only; everywhere else it stays unexpected.
+    ['lookup', 409, 'unexpected_status'],
+    ['roster', 409, 'unexpected_status'],
+    ['activate', 409, 'unexpected_status'],
+    ['reportTag', 401, 'device_revoked'],
+    ['reportTag', 403, 'club_inactive'],
+    ['reportTag', 404, 'tag_not_found'],
+    ['reportTag', 409, 'tag_conflict'],
+    ['reportTag', 422, 'unexpected_status'],
+    ['reportTag', 429, 'network_rate_limited'],
+    ['reportTag', 408, 'network_server_error'],
+    ['reportTag', 500, 'network_server_error'],
+    ['reportTag', 400, 'unexpected_status'],
   ] as const)('%s HTTP %i -> %s', (endpoint, httpStatus, expected) => {
     expect(resolveHttpFailureOutcome(endpoint, httpStatus)).toBe(expected);
   });
@@ -43,6 +57,13 @@ describe('resolveHttpFailureOutcome (verified from backend source 2026-12-17)', 
       expect(resolveHttpFailureOutcome('activate', httpStatus)).not.toMatch(
         /device_revoked|club_inactive/,
       );
+    }
+  });
+
+  it('never resolves a reportTag status other than 401 to a device wipe', () => {
+    for (let httpStatus = 200; httpStatus < 600; httpStatus += 1) {
+      if (httpStatus === 401) continue;
+      expect(resolveHttpFailureOutcome('reportTag', httpStatus)).not.toBe('device_revoked');
     }
   });
 
@@ -59,6 +80,7 @@ describe('createApiErrorForOutcome', () => {
     ['device_revoked', DeviceRevokedError],
     ['club_inactive', ClubInactiveError],
     ['tag_not_found', TagNotFoundError],
+    ['tag_conflict', TagConflictError],
     ['network_server_error', NetworkError],
     ['network_rate_limited', NetworkError],
     ['unexpected_status', ContractError],
@@ -75,6 +97,7 @@ describe('error identity for logging', () => {
       new ClubInactiveError('roster', 403),
       new DeviceRevokedError('roster', 401),
       new TagNotFoundError(404),
+      new TagConflictError(409),
       new NetworkError('lookup', 'timeout'),
       new ContractError('roster', 'schema_mismatch', { issues: [{ path: ['data', 0] }] }),
       new RequestCancelledError('roster'),
@@ -93,6 +116,7 @@ describe('error identity for logging', () => {
       { errorKind: 'ClubInactiveError', errorCode: 'CLUB_INACTIVE' },
       { errorKind: 'DeviceRevokedError', errorCode: 'DEVICE_REVOKED' },
       { errorKind: 'TagNotFoundError', errorCode: 'TAG_NOT_FOUND' },
+      { errorKind: 'TagConflictError', errorCode: 'TAG_CONFLICT' },
       { errorKind: 'NetworkError', errorCode: 'NETWORK_ERROR' },
       { errorKind: 'ContractError', errorCode: 'CONTRACT_ERROR', fieldPaths: ['data.0'] },
       { errorKind: 'RequestCancelledError', errorCode: 'REQUEST_CANCELLED' },

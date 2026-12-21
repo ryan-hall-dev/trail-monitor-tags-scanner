@@ -1,0 +1,35 @@
+# Report a tag: locking while the report screen is open shows only the lock screen (no inventory
+# number, no form). After unlocking the app lands on Home, not back on the report screen.
+appId: com.trailmonitortags.scanner.demo
+name: Report a tag - lock while on the screen
+tags:
+  - report-tag
+---
+- runFlow: ../_shared/launch-clean.yaml
+- runFlow: ../_shared/activate-demo-device.yaml
+- runFlow: _helpers/open-report-tag.yaml
+- tapOn:
+    id: 'report-tag-number-input'
+- inputText: 'TM-00000001'
+- runFlow: _helpers/dismiss-keyboard.yaml
+- runFlow:
+    file: ../onboarding-security/_helpers/lock-with-failing-prompt.yaml
+    env:
+      NEXT_OUTCOME: 'cancel'
+- assertVisible:
+    id: 'lock-screen'
+- assertNotVisible:
+    id: 'report-tag-screen'
+- assertNotVisible: 'TM-00000001'
+- runFlow:
+    file: ../_shared/deep-link.yaml
+    env:
+      LINK: 'debug/authenticator?next=success'
+- tapOn: 'Unlock'
+- extendedWaitUntil:
+    visible:
+      id: 'home-report-tag-button'
+    timeout: 10000
+- assertNotVisible:
+    id: 'report-tag-screen'
+- takeScreenshot: report-tag-home-after-unlock

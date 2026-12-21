@@ -95,6 +95,9 @@ function createStubApiClient(): ApiClient & { activateDevice: jest.Mock } {
     downloadRoster: jest.fn(async () => {
       throw new Error('not used');
     }),
+    reportTag: jest.fn(async () => {
+      throw new Error('not used');
+    }),
   };
 }
 

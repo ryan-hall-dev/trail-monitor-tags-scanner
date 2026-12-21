@@ -54,6 +54,54 @@ tags:
       id: 'home-scan-button'
     timeout: 15000
 - takeScreenshot: scanning-tour-${output.theme}-04-home
+# Report a tag: form, validation error, confirm, result (TM-00000002 is a plain success fixture).
+- tapOn:
+    id: 'home-report-tag-button'
+- extendedWaitUntil:
+    visible:
+      id: 'report-tag-screen'
+    timeout: 10000
+- takeScreenshot: scanning-tour-${output.theme}-04a-report-form
+- tapOn:
+    id: 'report-tag-number-input'
+- inputText: 'ABC'
+- hideKeyboard
+- tapOn:
+    id: 'report-tag-reason-damaged'
+- takeScreenshot: scanning-tour-${output.theme}-04a-report-validation-error
+- tapOn:
+    id: 'report-tag-number-input'
+- eraseText: 10
+- inputText: 'TM-00000002'
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: 'report-tag-continue-button'
+    direction: DOWN
+- tapOn:
+    id: 'report-tag-continue-button'
+- extendedWaitUntil:
+    visible:
+      id: 'report-tag-confirm'
+    timeout: 5000
+- takeScreenshot: scanning-tour-${output.theme}-04a-report-confirm
+- scrollUntilVisible:
+    element:
+      id: 'report-tag-send-button'
+    direction: DOWN
+- tapOn:
+    id: 'report-tag-send-button'
+- extendedWaitUntil:
+    visible:
+      id: 'report-tag-result'
+    timeout: 15000
+- takeScreenshot: scanning-tour-${output.theme}-04a-report-result
+- tapOn:
+    id: 'report-tag-done-button'
+- extendedWaitUntil:
+    visible:
+      id: 'home-scan-button'
+    timeout: 10000
 - tapOn:
     id: 'home-scan-button'
 - extendedWaitUntil:

@@ -42,6 +42,9 @@ const stubApiClient: ApiClient = {
   downloadRoster: jest.fn(async () => {
     throw new Error('not used');
   }),
+  reportTag: jest.fn(async () => {
+    throw new Error('not used');
+  }),
 };
 
 const foregroundAppStateSource: AppStateSource = {

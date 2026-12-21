@@ -9,6 +9,8 @@ import type {
   ApiClient,
   ApiCredentials,
   DeviceActivation,
+  ReportTagRequest,
+  ReportTagResult,
   RosterDownload,
   TagLookupRequest,
   TagLookupResult,
@@ -18,15 +20,26 @@ import {
   DeviceRevokedError,
   NetworkError,
   RequestCancelledError,
+  TagConflictError,
   TagNotFoundError,
+  createApiErrorForOutcome,
   type ApiEndpointName,
 } from '../errors';
-import { activateResponseSchema, lookupResponseSchema, rosterResponseSchema } from '../schemas';
+import {
+  activateResponseSchema,
+  lookupResponseSchema,
+  reportTagResponseSchema,
+  rosterResponseSchema,
+} from '../schemas';
 import {
   DEMO_ACCEPTED_ACTIVATION_CODE,
   DEMO_CLUB_CLUSTER_NAME,
   DEMO_CLUB_NAME,
   DEMO_FIXTURE_SENTINEL,
+  DEMO_REPORT_INVENTORY_NUMBER_CONFLICT,
+  DEMO_REPORT_INVENTORY_NUMBER_MALFORMED,
+  DEMO_REPORT_INVENTORY_NUMBER_NOT_FOUND,
+  DEMO_REPORT_INVENTORY_NUMBER_SERVER_ERROR,
   DEMO_SCANNER_UUID,
   DEMO_TAG_FIXTURES,
 } from './fixtures';
@@ -41,6 +54,8 @@ export const ROSTER_EXPIRING_SOON_VALID_FOR_MILLISECONDS = 2 * 60 * 1000;
 const SIMULATED_UNAUTHORIZED_STATUS = 401;
 const SIMULATED_NOT_FOUND_STATUS = 404;
 const SIMULATED_UNPROCESSABLE_STATUS = 422;
+const SIMULATED_CONFLICT_STATUS = 409;
+const SIMULATED_SERVER_ERROR_STATUS = 503;
 
 export interface FakeApiScenario {
   // Authenticated calls answer 401, as after an admin revokes the device.
@@ -111,6 +126,8 @@ export class FakeApiClient implements ApiClient {
   // Keeps the sentinel in every bundle that contains the fake (the bundle check's positive proof).
   readonly demoFixtureSentinel = DEMO_FIXTURE_SENTINEL;
   private readonly now: () => Date;
+  // Inventory numbers already reported on this client, so a repeat answers already_reported.
+  private readonly reportedInventoryNumbers = new Set<string>();
 
   constructor(options: FakeApiClientOptions = {}) {
     this.now = options.now ?? (() => new Date());
@@ -173,6 +190,36 @@ export class FakeApiClient implements ApiClient {
         count: rosterRows.length,
       },
     });
+  }
+
+  async reportTag(
+    request: ReportTagRequest,
+    credentials: ApiCredentials,
+    signal?: AbortSignal,
+  ): Promise<ReportTagResult> {
+    await this.simulateAuthenticatedTransport('reportTag', credentials, signal);
+    const inventoryNumber = request.inventoryNumber.trim().toUpperCase();
+    switch (inventoryNumber) {
+      case DEMO_REPORT_INVENTORY_NUMBER_NOT_FOUND:
+        throw new TagNotFoundError(SIMULATED_NOT_FOUND_STATUS);
+      case DEMO_REPORT_INVENTORY_NUMBER_CONFLICT:
+        throw new TagConflictError(SIMULATED_CONFLICT_STATUS);
+      case DEMO_REPORT_INVENTORY_NUMBER_MALFORMED:
+        throw createApiErrorForOutcome(
+          'reportTag',
+          'unexpected_status',
+          SIMULATED_UNPROCESSABLE_STATUS,
+        );
+      case DEMO_REPORT_INVENTORY_NUMBER_SERVER_ERROR:
+        throw new NetworkError('reportTag', 'server_error', {
+          httpStatus: SIMULATED_SERVER_ERROR_STATUS,
+        });
+    }
+    const status = this.reportedInventoryNumbers.has(inventoryNumber)
+      ? 'already_reported'
+      : 'reported';
+    this.reportedInventoryNumbers.add(inventoryNumber);
+    return reportTagResponseSchema.parse({ data: { status } });
   }
 
   private async simulateTransport(

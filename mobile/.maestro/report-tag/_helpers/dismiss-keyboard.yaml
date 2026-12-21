@@ -1,0 +1,5 @@
+# Helper subflow: dismisses the keyboard (and blurs the focused field) by tapping the screen title.
+# `hideKeyboard` fails on the report form in the Simulator ("Couldn't hide the keyboard").
+appId: com.trailmonitortags.scanner.demo
+---
+- tapOn: 'Report a tag'
