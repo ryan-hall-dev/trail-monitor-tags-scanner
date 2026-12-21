@@ -125,18 +125,20 @@ Passed on 2026-12-17. Needs from dad:
 
 1. A dev URL reachable from this Mac over HTTPS (Herd Expose or ngrok).
 2. A fresh activation code (one use; never save it in a file).
-3. The QR text of one test tag.
+3. Optional: the QR text of one test tag (64 hex).
 
 Then:
 
 1. Run the live contract check once (it **spends the activation code**, so the app needs another one):
 
    ```sh
-   TMT_LIVE_API_BASE_URL=https://… TMT_LIVE_ACTIVATION_CODE=… TMT_LIVE_TEST_QR_TEXT=… npm run test:live
+   TMT_LIVE_API_BASE_URL=https://… TMT_LIVE_ACTIVATION_CODE=… npm run test:live -- apiContract
    ```
 
-   - Set the three variables in the shell for this one run, never in a file. `TMT_LIVE_TEST_QR_TEXT` is the test tag's 64-hex QR text. If any is missing the run stops before any request.
-   - It uses the real `HttpApiClient`: one activate call (never retried; the token stays in memory), then roster download, test-tag hash match and tag lookup.
+   - Set the variables in the shell for this one run, never in a file. If `TMT_LIVE_API_BASE_URL` or `TMT_LIVE_ACTIVATION_CODE` is missing the run stops before any request.
+   - `TMT_LIVE_TEST_QR_TEXT` (the test tag's 64-hex QR text) is optional. When unset, the tag lookup and the roster test-tag hash check are skipped (the report shows `[lookup] SKIPPED`), which leaves the lookup contract unverified. Set it for the release gate.
+   - Run `-- apiContract` and `-- reportTag` as separate runs. Each spends its own one-time activation code. `reportTag` also needs `TMT_LIVE_REPORT_INVENTORY_NUMBER`: use a throwaway tag, because the report really revokes it.
+   - It uses the real `HttpApiClient`: one activate call (never retried; the token stays in memory), then roster download, the test-tag hash match and tag lookup (the last two only when the QR text is set).
    - The report shows, per endpoint, the HTTP status, the response's field names and JSON types, and any schema issue paths. It never prints names, phones, tokens, QR text or hashes.
    - `npm test` and `npm run check` never run it (`__tests__/live/` is excluded; `jest.live.config.js` runs it).
 

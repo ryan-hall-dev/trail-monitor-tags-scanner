@@ -181,7 +181,7 @@ const recordingFetch: typeof fetch = async (input, init) => {
 
 interface StepReport {
   stepName: string;
-  matchedSchema: boolean;
+  outcome: 'matched' | 'differs' | 'skipped';
   lines: string[];
 }
 
@@ -190,11 +190,11 @@ async function runStep(
   apiPath: string,
   performStep: () => Promise<string[]>,
 ): Promise<StepReport> {
-  let matchedSchema = false;
+  let outcome: StepReport['outcome'] = 'differs';
   let lines: string[];
   try {
     lines = await performStep();
-    matchedSchema = true;
+    outcome = 'matched';
   } catch (error) {
     lines = [`FAILED: ${describeFailure(error)}`];
     if (error instanceof ContractError) {
@@ -208,7 +208,7 @@ async function runStep(
       `body shape: ${describeResponseBodyShape(recordedExchange[1].responseText)}`,
     );
   }
-  return { stepName, matchedSchema, lines };
+  return { stepName, outcome, lines };
 }
 
 describe('live API contract (task 6.1)', () => {
@@ -264,7 +264,7 @@ describe('live API contract (task 6.1)', () => {
         testQrText === undefined
           ? {
               stepName: 'lookup',
-              matchedSchema: true,
+              outcome: 'skipped',
               lines: ['lookup skipped: TMT_LIVE_TEST_QR_TEXT not set'],
             }
           : await runStep('lookup', API_PATHS.lookup, async () => {
@@ -286,21 +286,24 @@ describe('live API contract (task 6.1)', () => {
 
     const reportText = stepReports
       .map(
-        ({ stepName, matchedSchema, lines }) =>
-          `\n[${stepName}] ${matchedSchema ? 'MATCHES schema' : 'DIFFERS'}\n` +
+        ({ stepName, outcome, lines }) =>
+          `\n[${stepName}] ${{ matched: 'MATCHES schema', differs: 'DIFFERS', skipped: 'SKIPPED' }[outcome]}\n` +
           lines.map((line) => `  ${line}`).join('\n'),
       )
       .join('\n');
-    process.stdout.write(`\nLive API contract report${reportText}\n\n`);
+    const namesWithOutcome = (outcome: StepReport['outcome']) =>
+      stepReports
+        .filter((stepReport) => stepReport.outcome === outcome)
+        .map((stepReport) => stepReport.stepName);
+    const summaryText = `\nSummary: matched [${namesWithOutcome('matched').join(', ')}], differs [${namesWithOutcome('differs').join(', ')}], skipped [${namesWithOutcome('skipped').join(', ')}]`;
+    process.stdout.write(`\nLive API contract report${reportText}\n${summaryText}\n\n`);
 
-    const failedStepNames = stepReports
-      .filter((stepReport) => !stepReport.matchedSchema)
-      .map((stepReport) => stepReport.stepName);
-    expect(failedStepNames).toEqual([]);
-    expect(stepReports.map((stepReport) => stepReport.stepName)).toEqual([
-      'activate',
-      'roster',
-      'lookup',
-    ]);
+    expect(namesWithOutcome('differs')).toEqual([]);
+    // A skipped lookup is not a pass: only the steps that really ran must have matched.
+    const expectedSkippedStepNames = liveEnvironment.testQrText === undefined ? ['lookup'] : [];
+    expect(namesWithOutcome('skipped')).toEqual(expectedSkippedStepNames);
+    expect(namesWithOutcome('matched')).toEqual(
+      ['activate', 'roster', 'lookup'].filter((name) => !expectedSkippedStepNames.includes(name)),
+    );
   }, 120_000);
 });

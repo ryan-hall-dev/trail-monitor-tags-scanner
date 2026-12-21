@@ -14,7 +14,7 @@ Manual steps for Ryan. Plan: `docs/plans/testflight-release.md`. Process rationa
 ## 1. Gate: the live API contract check
 
 1. Get the production API base URL from dad.
-2. From `mobile/`, run `npm run test:live` with `TMT_LIVE_API_BASE_URL`, `TMT_LIVE_ACTIVATION_CODE` (one-time, spent by the call) and `TMT_LIVE_TEST_QR_TEXT` set in the shell only. [V]
+2. From `mobile/`, run `npm run test:live` with `TMT_LIVE_API_BASE_URL`, `TMT_LIVE_ACTIVATION_CODE` (one-time, spent by the call) set in the shell only, plus `TMT_LIVE_TEST_QR_TEXT` (optional, but run the release gate WITH it: skipping it leaves the lookup contract unverified). [V]
 3. Status: it passed against the dev tunnel on 2026-12-17 (reported by Ryan). The contract gate is met; re-run against the production URL if dad's production backend differs. If it fails, stop and fix the contract before uploading. [V]
 
 ## 2. Apple setup (once)

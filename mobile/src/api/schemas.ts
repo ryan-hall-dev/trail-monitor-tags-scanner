@@ -202,9 +202,10 @@ export const rosterResponseSchema = z
   });
 
 // 200 { data: { status: "reported" | "already_reported", inventory_number, reason, tag_status:
-// "revoked", rider_status } } (confirmed live 2026-12-21 on the dev API; error statuses 401/403/409 not exercised). Only `status` is read. It is
-// open text on purpose: any value other than the two known successes fails the schema (ContractError),
-// so the app never shows "blocked" for a status it does not understand.
+// "revoked", rider_status } } (confirmed live 2026-12-21 on the dev API; error statuses 401/403/409
+// not exercised). Only `status` is read. It is open text on purpose: any value other than the two
+// known successes fails the schema (ContractError), so the app never shows "blocked" for a status it
+// does not understand.
 const REPORT_TAG_SUCCESS_STATUSES = ['reported', 'already_reported'] as const;
 export const reportTagResponseSchema = z
   .object({ data: z.object({ status: z.string() }) })
