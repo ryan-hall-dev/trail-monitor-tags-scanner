@@ -16,6 +16,8 @@ export const DEMO_FIXTURE_DISTINCTIVE_RIDER_NAME = 'Zebedee Quillfeather';
 export const DEMO_CLUB_CLUSTER_NAME = 'Demo Valley Cluster';
 export const DEMO_CLUB_NAME = 'Demo Valley Riders';
 export const DEMO_OTHER_CLUB_NAME = 'Other Ridge Riders';
+// A second club inside the demo cluster, so the roster holds similar rider names in different clubs.
+export const DEMO_SECOND_CLUB_IN_CLUSTER_NAME = 'Pinewood Pedallers';
 
 // Documented demo activation codes (not real codes; real ones only ever come from env).
 export const DEMO_ACCEPTED_ACTIVATION_CODE = 'DEMO-ACTIVATE';
@@ -43,6 +45,8 @@ export type DemoTagFixtureId =
   | 'revoked'
   | 'tag_damaged'
   | 'unrecognised_status_cancelled'
+  | 'similar_name_first_club'
+  | 'similar_name_second_club'
   | 'other_club';
 
 export interface DemoTagFixture {
@@ -58,7 +62,9 @@ export interface DemoTagFixture {
   tagValidFrom: string;
   tagValidUntil: string;
   // The fields lookup and the roster rows share (inside `data` for lookup).
-  wireRider: LookupRiderWireBody;
+  // inventory_number is sent by the roster only (lookup ignores it). Unique per fixture, none of the
+  // scripted report numbers above (404, 409, 422, 503).
+  wireRider: LookupRiderWireBody & { inventory_number: string };
 }
 
 export const DEMO_TAG_FIXTURES: readonly DemoTagFixture[] = [
@@ -70,6 +76,7 @@ export const DEMO_TAG_FIXTURES: readonly DemoTagFixture[] = [
     tagValidFrom: '2026-01-01',
     tagValidUntil: '2027-12-31',
     wireRider: {
+      inventory_number: 'TM-00000001',
       tag_status: 'valid',
       reason: null,
       rider_name: DEMO_FIXTURE_DISTINCTIVE_RIDER_NAME,
@@ -86,6 +93,7 @@ export const DEMO_TAG_FIXTURES: readonly DemoTagFixture[] = [
     tagValidFrom: '2026-01-01',
     tagValidUntil: '2027-12-31',
     wireRider: {
+      inventory_number: 'TM-00000002',
       tag_status: 'valid',
       reason: null,
       rider_name: 'Ottoline Brackenridge',
@@ -102,6 +110,7 @@ export const DEMO_TAG_FIXTURES: readonly DemoTagFixture[] = [
     tagValidFrom: '2025-01-01',
     tagValidUntil: '2025-12-31',
     wireRider: {
+      inventory_number: 'TM-00000003',
       tag_status: 'expired',
       reason: 'expired',
       rider_name: 'Barnaby Fernsworth',
@@ -118,6 +127,7 @@ export const DEMO_TAG_FIXTURES: readonly DemoTagFixture[] = [
     tagValidFrom: '2026-01-01',
     tagValidUntil: '2027-12-31',
     wireRider: {
+      inventory_number: 'TM-00000004',
       tag_status: 'revoked',
       reason: 'tag_revoked',
       rider_name: 'Imogen Stonecrop',
@@ -134,6 +144,7 @@ export const DEMO_TAG_FIXTURES: readonly DemoTagFixture[] = [
     tagValidFrom: '2027-06-01',
     tagValidUntil: '2028-05-31',
     wireRider: {
+      inventory_number: 'TM-00000005',
       tag_status: 'expired',
       reason: 'not_yet_valid',
       rider_name: 'Lavinia Thistlewood',
@@ -150,6 +161,7 @@ export const DEMO_TAG_FIXTURES: readonly DemoTagFixture[] = [
     tagValidFrom: '2026-01-01',
     tagValidUntil: '2027-12-31',
     wireRider: {
+      inventory_number: 'TM-00000006',
       tag_status: 'revoked',
       reason: 'rider_inactive',
       rider_name: 'Octavia Wrenfield',
@@ -166,6 +178,7 @@ export const DEMO_TAG_FIXTURES: readonly DemoTagFixture[] = [
     tagValidFrom: '2026-01-01',
     tagValidUntil: '2027-12-31',
     wireRider: {
+      inventory_number: 'TM-00000007',
       tag_status: 'revoked',
       reason: 'rider_cancelled',
       rider_name: 'Ambrose Heatherley',
@@ -182,6 +195,7 @@ export const DEMO_TAG_FIXTURES: readonly DemoTagFixture[] = [
     tagValidFrom: '2026-01-01',
     tagValidUntil: '2027-12-31',
     wireRider: {
+      inventory_number: 'TM-00000008',
       tag_status: 'revoked',
       reason: 'tag_damaged',
       rider_name: 'Philippa Dunmore',
@@ -198,12 +212,47 @@ export const DEMO_TAG_FIXTURES: readonly DemoTagFixture[] = [
     tagValidFrom: '2026-01-01',
     tagValidUntil: '2027-12-31',
     wireRider: {
+      inventory_number: 'TM-00000009',
       tag_status: 'cancelled',
       reason: null,
       rider_name: 'Cuthbert Mossgrove',
       club_name: DEMO_CLUB_NAME,
       ice_name: 'Winifred Mossgrove',
       ice_phone: '+44 7700 900321',
+    },
+  },
+  {
+    fixtureId: 'similar_name_first_club',
+    qrText: '2a2a2a2a'.repeat(8),
+    qrIdHash: '0611b4c073fe9f6b2de3aa64b2b1cbe6f5ee13516e3229b6527aa039ba3395cf',
+    isInDemoClub: true,
+    tagValidFrom: '2026-01-01',
+    tagValidUntil: '2027-12-31',
+    wireRider: {
+      inventory_number: 'TM-00000011',
+      tag_status: 'valid',
+      reason: null,
+      rider_name: 'Rowan Ashcombe',
+      club_name: DEMO_CLUB_NAME,
+      ice_name: 'Delphine Ashcombe',
+      ice_phone: '+44 7700 900555',
+    },
+  },
+  {
+    fixtureId: 'similar_name_second_club',
+    qrText: '2b2b2b2b'.repeat(8),
+    qrIdHash: '7b620b37ee89e460db0f03f369e03429583290f13bf6e5b0b96921a3ab0593c4',
+    isInDemoClub: true,
+    tagValidFrom: '2026-01-01',
+    tagValidUntil: '2027-12-31',
+    wireRider: {
+      inventory_number: 'TM-00000012',
+      tag_status: 'valid',
+      reason: null,
+      rider_name: 'Rowan Ashcombe',
+      club_name: DEMO_SECOND_CLUB_IN_CLUSTER_NAME,
+      ice_name: 'Evander Ashcombe',
+      ice_phone: '+44 7700 900666',
     },
   },
   {
@@ -214,6 +263,7 @@ export const DEMO_TAG_FIXTURES: readonly DemoTagFixture[] = [
     tagValidFrom: '2026-01-01',
     tagValidUntil: '2027-12-31',
     wireRider: {
+      inventory_number: 'TM-00000010',
       tag_status: 'valid',
       reason: null,
       rider_name: 'Persephone Ridgeway',

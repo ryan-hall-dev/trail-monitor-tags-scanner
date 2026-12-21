@@ -7,8 +7,10 @@ import {
 import {
   clearRoster,
   findByHash,
+  findByInventoryNumber,
   getRosterMeta,
   replaceRoster,
+  searchByRiderName,
 } from '../../src/storage/rosterRepository';
 import { sqliteAdapter } from '../../test-support/sqliteBetterSqlite3Adapter';
 
@@ -134,5 +136,154 @@ describe('rosterRepository', () => {
 
     expect(await findByHash(OLD_ROSTER[0].qrIdHash)).toBeNull();
     expect(await getRosterMeta()).toBeNull();
+  });
+
+  describe('inventory numbers and rider search', () => {
+    function riderEntry(
+      hashCharacter: string,
+      riderName: string,
+      clubName: string,
+      inventoryNumber?: string,
+    ): RosterEntry {
+      return {
+        qrIdHash: hashCharacter.repeat(64),
+        riderName,
+        clubName,
+        tagStatus: 'valid',
+        ...(inventoryNumber === undefined ? {} : { inventoryNumber }),
+      };
+    }
+
+    it('round-trips the inventory number and reads a missing one back as undefined', async () => {
+      const numbered = riderEntry('a', 'Rider A', 'Club A', 'TM-00000001');
+      const unnumbered = riderEntry('b', 'Rider B', 'Club A');
+
+      await replaceRoster([numbered, unnumbered], NEW_META);
+
+      expect(await findByHash(numbered.qrIdHash)).toEqual(numbered);
+      expect((await findByHash(unnumbered.qrIdHash))?.inventoryNumber).toBeUndefined();
+    });
+
+    it('finds an entry by exact inventory number, trimmed and with the TM- prefix in any case', async () => {
+      const numbered = riderEntry('a', 'Rider A', 'Club A', 'TM-00000001');
+      await replaceRoster(
+        [numbered, riderEntry('b', 'Rider B', 'Club A', 'TM-00000010')],
+        NEW_META,
+      );
+
+      expect(await findByInventoryNumber('TM-00000001')).toEqual(numbered);
+      expect(await findByInventoryNumber('  tm-00000001 ')).toEqual(numbered);
+      expect(await findByInventoryNumber('Tm-00000001')).toEqual(numbered);
+    });
+
+    it('matches the inventory number fully case-insensitively, whatever case is stored', async () => {
+      const lowercaseStored = riderEntry('a', 'Rider A', 'Club A', 'tm-00ab00cd');
+      await replaceRoster([lowercaseStored], NEW_META);
+
+      expect(await findByInventoryNumber('TM-00AB00CD')).toEqual(lowercaseStored);
+      expect(await findByInventoryNumber(' Tm-00aB00Cd ')).toEqual(lowercaseStored);
+    });
+
+    it('returns undefined for unknown, partial, blank or number-less lookups', async () => {
+      await replaceRoster(
+        [riderEntry('a', 'Rider A', 'Club A', 'TM-00000001'), riderEntry('b', 'Rider B', 'Club A')],
+        NEW_META,
+      );
+
+      expect(await findByInventoryNumber('TM-00000002')).toBeUndefined();
+      expect(await findByInventoryNumber('TM-0000000')).toBeUndefined();
+      expect(await findByInventoryNumber('TM-%')).toBeUndefined();
+      expect(await findByInventoryNumber('   ')).toBeUndefined();
+    });
+
+    it('searches rider names by case-insensitive substring, ordered by name then club', async () => {
+      await replaceRoster(
+        [
+          riderEntry('a', 'Rowan Ashcombe', 'Pine Club'),
+          riderEntry('b', 'Rowan Ashcombe', 'Alder Club'),
+          riderEntry('c', 'Barnaby Ash', 'Club A'),
+          riderEntry('d', 'Someone Else', 'Club A'),
+        ],
+        NEW_META,
+      );
+
+      const matches = await searchByRiderName('  ASH ');
+
+      expect(matches.map((match) => [match.riderName, match.clubName])).toEqual([
+        ['Barnaby Ash', 'Club A'],
+        ['Rowan Ashcombe', 'Alder Club'],
+        ['Rowan Ashcombe', 'Pine Club'],
+      ]);
+      expect(await searchByRiderName('nobody')).toEqual([]);
+    });
+
+    it('treats LIKE wildcards and the escape character in the query as plain text', async () => {
+      await replaceRoster(
+        [
+          riderEntry('a', '100% Rider', 'Club A'),
+          riderEntry('b', 'Under_score', 'Club A'),
+          riderEntry('c', 'Back\\slash', 'Club A'),
+          riderEntry('d', 'Plain Name', 'Club A'),
+        ],
+        NEW_META,
+      );
+
+      expect((await searchByRiderName('%')).map((match) => match.riderName)).toEqual([
+        '100% Rider',
+      ]);
+      expect((await searchByRiderName('_')).map((match) => match.riderName)).toEqual([
+        'Under_score',
+      ]);
+      expect((await searchByRiderName('\\')).map((match) => match.riderName)).toEqual([
+        'Back\\slash',
+      ]);
+      expect(await searchByRiderName("x' OR '1'='1")).toEqual([]);
+    });
+
+    it('limits results (default 20, or the given limit) and rejects a bad limit', async () => {
+      const manyRiders = Array.from({ length: 25 }, (_unused, index) =>
+        riderEntry(
+          index.toString(16).padStart(2, '0')[1],
+          `Rider ${String(index).padStart(2, '0')}`,
+          `Club ${index}`,
+        ),
+      );
+      await replaceRoster(
+        manyRiders.map((rider, index) => ({ ...rider, qrIdHash: String(index).padStart(64, '0') })),
+        NEW_META,
+      );
+
+      expect(await searchByRiderName('Rider')).toHaveLength(20);
+      expect((await searchByRiderName('Rider', 3)).map((match) => match.riderName)).toEqual([
+        'Rider 00',
+        'Rider 01',
+        'Rider 02',
+      ]);
+      expect(() => searchByRiderName('Rider', 0)).toThrow(RangeError);
+    });
+
+    it('returns [] for a blank query without touching the roster', async () => {
+      await replaceRoster([riderEntry('a', 'Rider A', 'Club A')], NEW_META);
+
+      expect(await searchByRiderName('')).toEqual([]);
+      expect(await searchByRiderName('   ')).toEqual([]);
+    });
+
+    it('keeps two riders with the same name in different clubs as separate results', async () => {
+      await replaceRoster(
+        [
+          riderEntry('a', 'Rowan Ashcombe', 'Club B', 'TM-00000011'),
+          riderEntry('b', 'Rowan Ashcombe', 'Club A', 'TM-00000012'),
+        ],
+        NEW_META,
+      );
+
+      const matches = await searchByRiderName('Rowan Ashcombe');
+
+      expect(matches.map((match) => [match.clubName, match.inventoryNumber])).toEqual([
+        ['Club A', 'TM-00000012'],
+        ['Club B', 'TM-00000011'],
+      ]);
+    });
   });
 });

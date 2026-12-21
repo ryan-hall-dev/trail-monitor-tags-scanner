@@ -6,6 +6,17 @@ import type { ReportTagReason } from '../../api/ApiClient';
 export const REPORT_TAG_SCREEN_TITLE = 'Report a tag';
 export const REPORT_TAG_NOT_IN_ROSTER_HINT =
   'Rider not in the roster? Let them continue and contact Trail Monitor.';
+export const FIND_RIDER_SWITCH_LABEL = 'Find rider by name';
+export const ENTER_NUMBER_SWITCH_LABEL = 'Enter number instead';
+export const FIND_RIDER_SYNC_NOTE = 'Out of date? Sync the roster from Settings first.';
+export const FIND_RIDER_CHOOSE_REASON_NOTE = 'Choose a reason to select a rider.';
+export const FIND_RIDER_NO_RESULTS = 'No riders found';
+export const FIND_RIDER_NO_TAG_NUMBER_NOTE = 'No tag number on file';
+export const FIND_RIDER_NO_ROSTER_MESSAGE =
+  'No roster downloaded on this device yet. Enter the tag number instead.';
+export const FIND_RIDER_UNAVAILABLE_MESSAGE =
+  'The roster could not be read. Enter the tag number instead.';
+export const ROSTER_MATCH_NOT_FOUND_VALUE = 'Not in your roster';
 export const REPORT_TAG_CONSEQUENCE_LINE =
   'This revokes the tag now. The rider needs a replacement.';
 

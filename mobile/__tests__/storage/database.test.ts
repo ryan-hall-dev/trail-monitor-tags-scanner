@@ -61,7 +61,7 @@ describe('database', () => {
       'membership_valid_until',
       'roster_synced_at',
     ]);
-    expect(await database.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: 3 });
+    expect(await database.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: 4 });
   });
 
   it('keeps the scan_history indexes and accepts the club_inactive reason after the rebuild migration', async () => {
@@ -90,6 +90,8 @@ describe('database', () => {
       "INSERT INTO scan_history (id, scanned_at, local_day, qr_id, status, source) VALUES ('h1', '2026-12-17T10:00:00.000Z', '2026-12-17', 'q', 'valid', 'online')",
     );
     // Rewind to the v2 shape (no reason column) so migration 3 runs on a populated database.
+    await version2Database.execAsync('DROP INDEX roster_entries_by_inventory_number');
+    await version2Database.execAsync('ALTER TABLE roster_entries DROP COLUMN inventory_number');
     await version2Database.execAsync('ALTER TABLE roster_entries DROP COLUMN reason');
     await version2Database.execAsync('PRAGMA user_version = 2');
     await closeDatabase();
@@ -97,7 +99,7 @@ describe('database', () => {
     const migratedDatabase = await openEncryptedDatabase();
 
     expect(await migratedDatabase.getFirstAsync('PRAGMA user_version')).toEqual({
-      user_version: 3,
+      user_version: 4,
     });
     expect(await migratedDatabase.getAllAsync('SELECT id FROM scan_history')).toEqual([
       { id: 'h1' },
@@ -108,6 +110,40 @@ describe('database', () => {
       'PRAGMA table_info(roster_entries)',
     );
     expect(rosterColumns.map((column) => column.name)).toContain('reason');
+  });
+
+  it('migrates a v3 database to v4: inventory_number column and index added, roster emptied, history kept', async () => {
+    const version3Database = await openEncryptedDatabase();
+    await replaceRoster([SAMPLE_ROSTER_ENTRY], SAMPLE_ROSTER_META);
+    await version3Database.runAsync(
+      "INSERT INTO scan_history (id, scanned_at, local_day, qr_id, status, source) VALUES ('h1', '2026-12-17T10:00:00.000Z', '2026-12-17', 'q', 'valid', 'online')",
+    );
+    // Rewind to the v3 shape (no inventory_number column or index) so migration 4 runs on data.
+    await version3Database.execAsync('DROP INDEX roster_entries_by_inventory_number');
+    await version3Database.execAsync('ALTER TABLE roster_entries DROP COLUMN inventory_number');
+    await version3Database.execAsync('PRAGMA user_version = 3');
+    await closeDatabase();
+
+    const migratedDatabase = await openEncryptedDatabase();
+
+    expect(await migratedDatabase.getFirstAsync('PRAGMA user_version')).toEqual({
+      user_version: 4,
+    });
+    expect(await migratedDatabase.getAllAsync('SELECT id FROM scan_history')).toEqual([
+      { id: 'h1' },
+    ]);
+    expect(await migratedDatabase.getAllAsync('SELECT * FROM roster_entries')).toEqual([]);
+    expect(await migratedDatabase.getAllAsync('SELECT * FROM roster_meta')).toEqual([]);
+    const rosterColumns = await migratedDatabase.getAllAsync<{ name: string }>(
+      'PRAGMA table_info(roster_entries)',
+    );
+    expect(rosterColumns.map((column) => column.name)).toContain('inventory_number');
+    const rosterIndexes = await migratedDatabase.getAllAsync<{ name: string }>(
+      'PRAGMA index_list(roster_entries)',
+    );
+    expect(rosterIndexes.map((index) => index.name)).toContain(
+      'roster_entries_by_inventory_number',
+    );
   });
 
   it('returns the same connection on repeated opens', async () => {

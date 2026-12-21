@@ -65,7 +65,7 @@ tags:
 - tapOn:
     id: 'report-tag-number-input'
 - inputText: 'ABC'
-- hideKeyboard
+- runFlow: ../report-tag/_helpers/dismiss-keyboard.yaml
 - tapOn:
     id: 'report-tag-reason-damaged'
 - takeScreenshot: scanning-tour-${output.theme}-04a-report-validation-error
@@ -73,7 +73,7 @@ tags:
     id: 'report-tag-number-input'
 - eraseText: 10
 - inputText: 'TM-00000002'
-- hideKeyboard
+- runFlow: ../report-tag/_helpers/dismiss-keyboard.yaml
 - scrollUntilVisible:
     element:
       id: 'report-tag-continue-button'

@@ -126,3 +126,4 @@ Use the TestFlight build, not a dev build. Real camera, Face ID and Keychain hav
 - Builds expire 90 days after upload. Upload a fresh build with a higher number before then. [A]
 - Rollback: stop testing a bad build in App Store Connect (TestFlight > build > Expire Build), point testers to the previous one, upload a fix with a higher build number. [V/A]
 - Stuck tester device: deactivate or reinstall (reinstall clears stale Keychain items per ADR 0001); revoke or reissue the activation code with dad's platform. [V]
+- Updating over an installed build that predates report-tag Find rider (database migration 4) clears the local roster; the first launch after the update needs connectivity to re-sync before offline scans validate. Tell testers.

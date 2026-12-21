@@ -137,6 +137,7 @@ Every success body is wrapped in `data`. Error bodies are Laravel JSON (`{"messa
   - `429` not listed by dad; any other status is a generic failure
 - `reason` (2026-12-18, from source) is free text; the app knows `expired`, `not_yet_valid`, `rider_inactive`, `rider_cancelled`, `tag_revoked`, `tag_damaged`. `tag_status` still drives the screen and `reason` only the detail line; `result` is not read.
 - Roster `qr_id_hash` = sha256 of the lowercase 64-hex QR text (as the app hashes).
+- Roster row `inventory_number` (string, e.g. `"TM-00000001"`, the printed tag inventory number) is present on each row (2026-12-21, `ScannerRosterResource`, head 37fbec4, plus dad's written confirmation). Verified from backend source, not yet confirmed live (report-tag plan task 6.2). The app treats it as optional: a missing or non-string value reads as absent and the row is kept. No other roster fields changed.
 - Still unconfirmed (dad): error statuses not exercised live, behaviour against the live DB and RLS, and the two open questions in the plan Log of 2026-12-17.
 
 - Activation codes: single-use, expire in 7 days, stored hashed.

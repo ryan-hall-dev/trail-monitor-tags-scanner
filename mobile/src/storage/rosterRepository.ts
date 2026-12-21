@@ -24,6 +24,7 @@ interface RosterEntryRow {
   emergency_contact_phone: string | null;
   membership_valid_until: string | null;
   reason: string | null;
+  inventory_number: string | null;
 }
 
 interface RosterMetaRow {
@@ -33,6 +34,8 @@ interface RosterMetaRow {
 }
 
 const ROSTER_META_ROW_ID = 1;
+export const DEFAULT_RIDER_NAME_SEARCH_LIMIT = 20;
+const LIKE_ESCAPE_CHARACTER = '\\';
 
 function toEmergencyContact(
   name: string | null,
@@ -47,6 +50,7 @@ function toRosterEntry(row: RosterEntryRow): RosterEntry {
     riderName: row.rider_name,
     clubName: row.club_name,
     tagStatus: row.tag_status,
+    inventoryNumber: row.inventory_number ?? undefined,
     emergencyContact: toEmergencyContact(row.emergency_contact_name, row.emergency_contact_phone),
     membershipValidUntil: row.membership_valid_until ?? undefined,
     reason: row.reason ?? undefined,
@@ -62,8 +66,8 @@ export function replaceRoster(entries: readonly RosterEntry[], meta: RosterMeta)
       // One prepared statement for every entry: rosters can hold thousands of rows.
       const insertRosterEntryStatement = await database.prepareAsync(
         `INSERT INTO roster_entries (qr_id_hash, rider_name, club_name, tag_status,
-           emergency_contact_name, emergency_contact_phone, membership_valid_until, reason)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+           emergency_contact_name, emergency_contact_phone, membership_valid_until, reason, inventory_number)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       );
       try {
         for (const entry of entries) {
@@ -76,6 +80,7 @@ export function replaceRoster(entries: readonly RosterEntry[], meta: RosterMeta)
             entry.emergencyContact?.phone ?? null,
             entry.membershipValidUntil ?? null,
             entry.reason ?? null,
+            entry.inventoryNumber ?? null,
           );
         }
       } finally {
@@ -100,6 +105,53 @@ export function findByHash(qrIdHash: string): Promise<RosterEntry | null> {
       qrIdHash,
     );
     return row === null ? null : toRosterEntry(row);
+  });
+}
+
+/**
+ * Exact, fully case-insensitive match on the printed number (trimmed). Undefined when none. The
+ * plain index on the column is not used for NOCASE (the roster is small, so a scan is fine).
+ */
+export function findByInventoryNumber(
+  typedInventoryNumber: string,
+): Promise<RosterEntry | undefined> {
+  const inventoryNumber = typedInventoryNumber.trim();
+  return runDatabaseOperation(async (database) => {
+    if (inventoryNumber === '') return undefined;
+    const row = await database.getFirstAsync<RosterEntryRow>(
+      'SELECT * FROM roster_entries WHERE inventory_number = ? COLLATE NOCASE',
+      inventoryNumber,
+    );
+    return row === null ? undefined : toRosterEntry(row);
+  });
+}
+
+function escapeLikeWildcards(text: string): string {
+  return text.replace(/[\\%_]/g, (character) => `${LIKE_ESCAPE_CHARACTER}${character}`);
+}
+
+/**
+ * Case-insensitive (SQLite LIKE: ASCII letters only) substring match on the rider name, ordered by
+ * name then club. A blank query returns []. The query is bound as a parameter, never concatenated.
+ */
+export function searchByRiderName(
+  query: string,
+  limit: number = DEFAULT_RIDER_NAME_SEARCH_LIMIT,
+): Promise<RosterEntry[]> {
+  if (!Number.isInteger(limit) || limit < 1) {
+    throw new RangeError(`Search limit must be a positive integer, got ${limit}.`);
+  }
+  const trimmedQuery = query.trim();
+  if (trimmedQuery === '') return Promise.resolve([]);
+  const likePattern = `%${escapeLikeWildcards(trimmedQuery)}%`;
+  return runDatabaseOperation(async (database) => {
+    const rows = await database.getAllAsync<RosterEntryRow>(
+      `SELECT * FROM roster_entries WHERE rider_name LIKE ? ESCAPE '${LIKE_ESCAPE_CHARACTER}'
+       ORDER BY rider_name COLLATE NOCASE, club_name COLLATE NOCASE, qr_id_hash LIMIT ?`,
+      likePattern,
+      limit,
+    );
+    return rows.map(toRosterEntry);
   });
 }
 

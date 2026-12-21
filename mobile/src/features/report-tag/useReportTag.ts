@@ -5,7 +5,11 @@
 // - DeviceRevokedError (401) is the only wipe, as in useScanFlow. 403, 404, 409, 422 never wipe.
 // - RequestCancelledError (unmount or a wipe mid-request) is dropped silently.
 // - The outcome is chosen from the error class and failure kind, never from a body.
-// - Logging: the outcome class only. Never the inventory number, the reason or an error object.
+// - Find rider mode (session 2): the roster search and the confirm-step roster match are local reads
+//   (useRosterLookup). Selecting a rider with a number fills it and goes straight to confirm; the
+//   request body is still only the number and the reason.
+// - Logging: the outcome class only. Never the inventory number, the reason, a name, the search
+//   query or an error object.
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import type { ReportTagReason } from '../../api/ApiClient';
@@ -19,10 +23,17 @@ import {
   TagConflictError,
   TagNotFoundError,
 } from '../../api/errors';
+import type { RosterEntry } from '../../domain/types';
 import { logger } from '../../logging/logger';
 import { recordAppActivity } from '../../session/appLock';
 import { getAuthenticationCredentials, wipeDevice } from '../../session/deviceSession';
 import type { ReportTagOutcome } from './reportTagCopy';
+import {
+  useRiderSearch,
+  useRosterMatch,
+  type RiderSearchState,
+  type RosterMatch,
+} from './useRosterLookup';
 import { isValidInventoryNumber, normalizeInventoryNumber } from './reportTagValidation';
 
 export type ReportTagPhase = 'form' | 'confirm' | 'sending' | 'result';
@@ -44,7 +55,16 @@ export function describeReportFailure(error: unknown): ReportTagOutcome {
   return 'unknown_failure';
 }
 
+export type ReportTagFormMode = 'enter_number' | 'find_rider';
+
 export interface ReportTagController {
+  formMode: ReportTagFormMode;
+  switchFormMode: () => void;
+  riderSearch: RiderSearchState;
+  /** Only rows with a tag number can be selected, and only once a reason is chosen. */
+  selectRider: (rosterEntry: RosterEntry) => void;
+  /** Roster row for the number on the confirm step; found, not in the roster, or unreadable. */
+  rosterMatch: RosterMatch;
   phase: ReportTagPhase;
   inventoryNumberText: string;
   updateInventoryNumberText: (nextText: string) => void;
@@ -67,6 +87,7 @@ export interface ReportTagController {
 
 export function useReportTag(): ReportTagController {
   const [phase, setPhase] = useState<ReportTagPhase>('form');
+  const [formMode, setFormMode] = useState<ReportTagFormMode>('enter_number');
   const [inventoryNumberText, setInventoryNumberText] = useState('');
   const [isInventoryNumberTouched, setIsInventoryNumberTouched] = useState(false);
   const [reason, setReason] = useState<ReportTagReason | undefined>(undefined);
@@ -84,6 +105,12 @@ export function useReportTag(): ReportTagController {
     };
   }, []);
 
+  const riderSearch = useRiderSearch(phase === 'form' && formMode === 'find_rider');
+  const rosterMatch = useRosterMatch(
+    phase === 'confirm' || phase === 'sending',
+    inventoryNumberText,
+  );
+
   const isNumberValid = isValidInventoryNumber(inventoryNumberText);
   const canContinue = isNumberValid && reason !== undefined;
 
@@ -91,6 +118,21 @@ export function useReportTag(): ReportTagController {
     setIsInventoryNumberTouched(true);
     if (canContinue) setPhase('confirm');
   }, [canContinue]);
+
+  const switchFormMode = useCallback(() => {
+    setFormMode((currentMode) => (currentMode === 'enter_number' ? 'find_rider' : 'enter_number'));
+  }, []);
+
+  const selectRider = useCallback(
+    (rosterEntry: RosterEntry) => {
+      if (rosterEntry.inventoryNumber === undefined || reason === undefined) return;
+      // A roster number that fails the entry rule would dead-end on confirm: not selectable.
+      if (!isValidInventoryNumber(rosterEntry.inventoryNumber)) return;
+      setInventoryNumberText(rosterEntry.inventoryNumber);
+      setPhase('confirm');
+    },
+    [reason],
+  );
 
   const backToForm = useCallback(() => {
     if (isSendInFlightRef.current) return;
@@ -155,6 +197,11 @@ export function useReportTag(): ReportTagController {
   }, [inventoryNumberText, isNumberValid, reason]);
 
   return {
+    formMode,
+    switchFormMode,
+    riderSearch,
+    selectRider,
+    rosterMatch,
     phase,
     inventoryNumberText,
     updateInventoryNumberText: setInventoryNumberText,

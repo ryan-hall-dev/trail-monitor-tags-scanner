@@ -1,0 +1,13 @@
+# Helper subflow: on the report form, switches to Find rider by name and types ${RIDER_QUERY} into
+# the search field (the roster is already on the device from activate-demo-device). Ends with the
+# keyboard dismissed (tap-title helper; `hideKeyboard` fails here in the Simulator).
+appId: com.trailmonitortags.scanner.demo
+---
+- tapOn:
+    id: 'report-tag-switch-mode-button'
+- assertVisible:
+    id: 'report-tag-rider-search-input'
+- tapOn:
+    id: 'report-tag-rider-search-input'
+- inputText: ${RIDER_QUERY}
+- runFlow: dismiss-keyboard.yaml

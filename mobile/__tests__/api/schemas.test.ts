@@ -56,6 +56,26 @@ describe('rosterResponseSchema', () => {
     expect(warnSpy).not.toHaveBeenCalled();
   });
 
+  it('maps inventory_number to inventoryNumber, and reads absent, null or odd-typed as absent', () => {
+    const download = rosterResponseSchema.parse(
+      rosterWireBody([
+        { ...GOOD_RIDER, inventory_number: 'TM-00000001' },
+        { ...GOOD_RIDER, qr_id_hash: 'cd'.repeat(32) },
+        { ...GOOD_RIDER, qr_id_hash: 'ef'.repeat(32), inventory_number: null },
+        { ...GOOD_RIDER, qr_id_hash: '12'.repeat(32), inventory_number: 42 },
+      ]),
+    );
+
+    expect(download.entries.map((entry) => entry.inventoryNumber)).toEqual([
+      'TM-00000001',
+      undefined,
+      undefined,
+      undefined,
+    ]);
+    expect(download.entries).toHaveLength(4);
+    expect(warnSpy).not.toHaveBeenCalled();
+  });
+
   it('accepts an empty riders list', () => {
     expect(rosterResponseSchema.parse(rosterWireBody([]))).toEqual({
       validUntil: VALID_UNTIL,

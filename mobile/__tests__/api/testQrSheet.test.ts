@@ -1,11 +1,18 @@
-import { buildTestQrSheetPdf, listTestQrSheetEntries } from '../../scripts/generate-test-qr-sheet';
+import {
+  buildTestQrSheetPdf,
+  FIXTURE_IDS_EXCLUDED_FROM_PRINTED_SHEET,
+  listTestQrSheetEntries,
+} from '../../scripts/generate-test-qr-sheet';
 import { DEMO_INVALID_QR_TEXT, DEMO_TAG_FIXTURES } from '../../src/api/fake/fixtures';
 
 describe('test QR sheet', () => {
-  it('lists every fixture plus an unregistered tag and an invalid payload', () => {
+  it('lists every printed fixture plus an unregistered tag and an invalid payload', () => {
     const sheetEntries = listTestQrSheetEntries();
 
-    expect(sheetEntries).toHaveLength(DEMO_TAG_FIXTURES.length + 2);
+    expect(sheetEntries).toHaveLength(
+      DEMO_TAG_FIXTURES.length - FIXTURE_IDS_EXCLUDED_FROM_PRINTED_SHEET.length + 2,
+    );
+    expect(sheetEntries).toHaveLength(12);
     expect(sheetEntries.map((entry) => entry.qrText)).toContain(DEMO_INVALID_QR_TEXT);
     expect(sheetEntries.map((entry) => entry.expectedResultLabel)).toEqual(
       expect.arrayContaining([
@@ -21,6 +28,18 @@ describe('test QR sheet', () => {
         'TAG NOT FOUND (offline: UNABLE TO VERIFY)',
       ]),
     );
+  });
+
+  it('keeps the roster-search-only fixtures off the printed sheet', () => {
+    const sheetQrTexts = listTestQrSheetEntries().map((entry) => entry.qrText);
+    const excludedFixtures = DEMO_TAG_FIXTURES.filter((fixture) =>
+      FIXTURE_IDS_EXCLUDED_FROM_PRINTED_SHEET.includes(fixture.fixtureId),
+    );
+
+    expect(excludedFixtures).toHaveLength(2);
+    for (const excludedFixture of excludedFixtures) {
+      expect(sheetQrTexts).not.toContain(excludedFixture.qrText);
+    }
   });
 
   it('never prints the other club rider name', () => {

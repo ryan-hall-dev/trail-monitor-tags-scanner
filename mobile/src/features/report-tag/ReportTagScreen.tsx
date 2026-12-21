@@ -9,11 +9,13 @@ import {
   StyleSheet,
   Text,
   TextInput,
+  type TextInputProps,
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { ReportTagReason } from '../../api/ApiClient';
+import type { RosterEntry } from '../../domain/types';
 import { Button } from '../../components/Button';
 import { Card } from '../../components/Card';
 import { Icon } from '../../components/Icon';
@@ -31,6 +33,14 @@ import {
 import { CentredMessageScreen } from '../settings/CentredMessageScreen';
 import { InlineMessage } from '../settings/InlineMessage';
 import {
+  ENTER_NUMBER_SWITCH_LABEL,
+  FIND_RIDER_CHOOSE_REASON_NOTE,
+  FIND_RIDER_NO_RESULTS,
+  FIND_RIDER_NO_ROSTER_MESSAGE,
+  FIND_RIDER_NO_TAG_NUMBER_NOTE,
+  FIND_RIDER_SWITCH_LABEL,
+  FIND_RIDER_SYNC_NOTE,
+  FIND_RIDER_UNAVAILABLE_MESSAGE,
   REPORT_TAG_CONSEQUENCE_LINE,
   REPORT_TAG_FAILURE_ACTION,
   REPORT_TAG_NOT_IN_ROSTER_HINT,
@@ -38,11 +48,13 @@ import {
   REPORT_TAG_REASON_LABELS,
   REPORT_TAG_REASON_OPTIONS,
   REPORT_TAG_SCREEN_TITLE,
+  ROSTER_MATCH_NOT_FOUND_VALUE,
   type ReportTagOutcome,
 } from './reportTagCopy';
 import {
   INVENTORY_NUMBER_INVALID_MESSAGE,
   INVENTORY_NUMBER_PLACEHOLDER,
+  isValidInventoryNumber,
   normalizeInventoryNumber,
 } from './reportTagValidation';
 import { useReportTag, type ReportTagController } from './useReportTag';
@@ -50,6 +62,13 @@ import { useReportTag, type ReportTagController } from './useReportTag';
 export const REPORT_TAG_TEST_IDS = {
   numberInput: 'report-tag-number-input',
   numberError: 'report-tag-number-error',
+  switchModeButton: 'report-tag-switch-mode-button',
+  riderSearchInput: 'report-tag-rider-search-input',
+  riderSearchMessage: 'report-tag-rider-search-message',
+  riderResultPrefix: 'report-tag-rider-result-',
+  rosterMatchName: 'report-tag-roster-match-name',
+  rosterMatchClub: 'report-tag-roster-match-club',
+  rosterMatchNotFound: 'report-tag-roster-match-not-found',
   reasonDamaged: 'report-tag-reason-damaged',
   reasonLost: 'report-tag-reason-lost',
   reasonStolen: 'report-tag-reason-stolen',
@@ -123,57 +142,105 @@ function ReportTagFormOrConfirm({ controller }: { controller: ReportTagControlle
   );
 }
 
+/** A TextInput that draws the focus ring (DESIGN.md "Focus") around itself. */
+function FocusableTextInput({
+  onFocus,
+  onBlur,
+  style,
+  ...textInputProps
+}: TextInputProps & { value: string }) {
+  const { colors } = useTheme();
+  const [isFocused, setIsFocused] = useState(false);
+  return (
+    <TextInput
+      {...textInputProps}
+      onFocus={(event) => {
+        setIsFocused(true);
+        onFocus?.(event);
+      }}
+      onBlur={(event) => {
+        setIsFocused(false);
+        onBlur?.(event);
+      }}
+      placeholderTextColor={colors.textSecondary}
+      autoCorrect={false}
+      spellCheck={false}
+      style={[
+        styles.numberField,
+        textInputProps.value === '' ? styles.numberFieldShowingPlaceholder : undefined,
+        {
+          backgroundColor: colors.surface,
+          color: colors.textPrimary,
+          borderColor: isFocused ? colors.focusRing : colors.border,
+          borderWidth: isFocused ? FOCUSED_BORDER_WIDTH : BORDER_WIDTH.card,
+        },
+        style,
+      ]}
+    />
+  );
+}
+
 function FormStep({ controller }: { controller: ReportTagController }) {
   const { colors } = useTheme();
-  const [isNumberFieldFocused, setIsNumberFieldFocused] = useState(false);
+  const isFindRiderMode = controller.formMode === 'find_rider';
   return (
     <>
-      <View style={styles.fieldGroup}>
-        {/* Visible label; hidden from screen readers because the field carries the same label. */}
-        <Text
-          style={[styles.fieldLabel, { color: colors.textSecondary }]}
-          accessibilityElementsHidden
-          importantForAccessibility="no"
-        >
-          Inventory number
-        </Text>
-        <TextInput
-          testID={REPORT_TAG_TEST_IDS.numberInput}
-          value={controller.inventoryNumberText}
-          onChangeText={controller.updateInventoryNumberText}
-          onSubmitEditing={controller.continueToConfirm}
-          onFocus={() => setIsNumberFieldFocused(true)}
-          onBlur={() => {
-            setIsNumberFieldFocused(false);
-            controller.markInventoryNumberTouched();
-          }}
-          placeholder={INVENTORY_NUMBER_PLACEHOLDER}
-          placeholderTextColor={colors.textSecondary}
-          accessibilityLabel="Inventory number"
-          autoCapitalize="characters"
-          autoCorrect={false}
-          spellCheck={false}
-          returnKeyType="next"
-          style={[
-            styles.numberField,
-            controller.inventoryNumberText === ''
-              ? styles.numberFieldShowingPlaceholder
-              : undefined,
-            {
-              backgroundColor: colors.surface,
-              color: colors.textPrimary,
-              borderColor: isNumberFieldFocused ? colors.focusRing : colors.border,
-              borderWidth: isNumberFieldFocused ? FOCUSED_BORDER_WIDTH : BORDER_WIDTH.card,
-            },
-          ]}
-        />
-        {controller.isInventoryNumberErrorVisible && (
-          <InlineMessage
-            testID={REPORT_TAG_TEST_IDS.numberError}
-            message={INVENTORY_NUMBER_INVALID_MESSAGE}
+      <Button
+        testID={REPORT_TAG_TEST_IDS.switchModeButton}
+        label={isFindRiderMode ? ENTER_NUMBER_SWITCH_LABEL : FIND_RIDER_SWITCH_LABEL}
+        variant="secondary"
+        onPress={controller.switchFormMode}
+      />
+
+      {isFindRiderMode ? (
+        <View style={styles.fieldGroup}>
+          <Text
+            style={[styles.fieldLabel, { color: colors.textSecondary }]}
+            accessibilityElementsHidden
+            importantForAccessibility="no"
+          >
+            Rider name
+          </Text>
+          <FocusableTextInput
+            testID={REPORT_TAG_TEST_IDS.riderSearchInput}
+            value={controller.riderSearch.searchQuery}
+            onChangeText={controller.riderSearch.updateSearchQuery}
+            placeholder="Search by name"
+            accessibilityLabel="Rider name"
+            autoCapitalize="words"
+            returnKeyType="search"
           />
-        )}
-      </View>
+          <Text style={[styles.hint, { color: colors.textSecondary }]}>{FIND_RIDER_SYNC_NOTE}</Text>
+        </View>
+      ) : (
+        <View style={styles.fieldGroup}>
+          {/* Visible label; hidden from screen readers because the field carries the same label. */}
+          <Text
+            style={[styles.fieldLabel, { color: colors.textSecondary }]}
+            accessibilityElementsHidden
+            importantForAccessibility="no"
+          >
+            Inventory number
+          </Text>
+          <FocusableTextInput
+            testID={REPORT_TAG_TEST_IDS.numberInput}
+            value={controller.inventoryNumberText}
+            onChangeText={controller.updateInventoryNumberText}
+            onSubmitEditing={controller.continueToConfirm}
+            onBlur={controller.markInventoryNumberTouched}
+            placeholder={INVENTORY_NUMBER_PLACEHOLDER}
+            accessibilityLabel="Inventory number"
+            autoCapitalize="characters"
+            returnKeyType="next"
+          />
+          {controller.isInventoryNumberErrorVisible && (
+            <InlineMessage
+              testID={REPORT_TAG_TEST_IDS.numberError}
+              message={INVENTORY_NUMBER_INVALID_MESSAGE}
+            />
+          )}
+        </View>
+      )}
 
       <View style={styles.fieldGroup} accessibilityRole="radiogroup">
         <Text
@@ -192,17 +259,21 @@ function FormStep({ controller }: { controller: ReportTagController }) {
         ))}
       </View>
 
+      {isFindRiderMode && <RiderSearchResults controller={controller} />}
+
       <Text style={[styles.hint, { color: colors.textSecondary }]}>
         {REPORT_TAG_NOT_IN_ROSTER_HINT}
       </Text>
 
       <View style={styles.actions}>
-        <Button
-          testID={REPORT_TAG_TEST_IDS.continueButton}
-          label="Continue"
-          onPress={controller.continueToConfirm}
-          isDisabled={!controller.canContinue}
-        />
+        {!isFindRiderMode && (
+          <Button
+            testID={REPORT_TAG_TEST_IDS.continueButton}
+            label="Continue"
+            onPress={controller.continueToConfirm}
+            isDisabled={!controller.canContinue}
+          />
+        )}
         <Button
           testID={REPORT_TAG_TEST_IDS.cancelButton}
           label="Cancel"
@@ -211,6 +282,90 @@ function FormStep({ controller }: { controller: ReportTagController }) {
         />
       </View>
     </>
+  );
+}
+
+function RiderSearchResults({ controller }: { controller: ReportTagController }) {
+  const { colors } = useTheme();
+  const { availability, results, hasSearched } = controller.riderSearch;
+  const isReasonChosen = controller.reason !== undefined;
+  const message = (() => {
+    if (availability === 'no_roster') return FIND_RIDER_NO_ROSTER_MESSAGE;
+    if (availability === 'unavailable') return FIND_RIDER_UNAVAILABLE_MESSAGE;
+    if (availability === 'ready' && hasSearched && results.length === 0) {
+      return FIND_RIDER_NO_RESULTS;
+    }
+    return undefined;
+  })();
+  return (
+    <View style={styles.fieldGroup}>
+      {message !== undefined && (
+        <Text
+          testID={REPORT_TAG_TEST_IDS.riderSearchMessage}
+          accessibilityRole="alert"
+          style={[styles.hint, { color: colors.textPrimary }]}
+        >
+          {message}
+        </Text>
+      )}
+      {!isReasonChosen && results.length > 0 && (
+        <Text style={[styles.hint, { color: colors.textSecondary }]}>
+          {FIND_RIDER_CHOOSE_REASON_NOTE}
+        </Text>
+      )}
+      {results.map((rosterEntry) => (
+        <RiderResultRow
+          key={rosterEntry.qrIdHash}
+          rosterEntry={rosterEntry}
+          isReasonChosen={isReasonChosen}
+          onSelect={controller.selectRider}
+        />
+      ))}
+    </View>
+  );
+}
+
+function RiderResultRow({
+  rosterEntry,
+  isReasonChosen,
+  onSelect,
+}: {
+  rosterEntry: RosterEntry;
+  isReasonChosen: boolean;
+  onSelect: (rosterEntry: RosterEntry) => void;
+}) {
+  const { colors } = useTheme();
+  const hasTagNumber =
+    rosterEntry.inventoryNumber !== undefined &&
+    isValidInventoryNumber(rosterEntry.inventoryNumber);
+  const isSelectable = hasTagNumber && isReasonChosen;
+  const accessibilityLabel = `${rosterEntry.riderName}, ${rosterEntry.clubName}${
+    hasTagNumber ? '' : `. ${FIND_RIDER_NO_TAG_NUMBER_NOTE}`
+  }`;
+  return (
+    <Pressable
+      testID={`${REPORT_TAG_TEST_IDS.riderResultPrefix}${rosterEntry.qrIdHash}`}
+      onPress={() => onSelect(rosterEntry)}
+      disabled={!isSelectable}
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+      accessibilityState={{ disabled: !isSelectable }}
+      style={({ pressed }) => [
+        styles.riderRow,
+        { borderColor: colors.border, opacity: isSelectable ? 1 : 0.5 },
+        pressed && styles.pressed,
+      ]}
+    >
+      <Text style={[styles.reasonLabel, { color: colors.textPrimary }]}>
+        {rosterEntry.riderName}
+      </Text>
+      <Text style={[styles.hint, { color: colors.textSecondary }]}>{rosterEntry.clubName}</Text>
+      {!hasTagNumber && (
+        <Text style={[styles.hint, { color: colors.textSecondary }]}>
+          {FIND_RIDER_NO_TAG_NUMBER_NOTE}
+        </Text>
+      )}
+    </Pressable>
   );
 }
 
@@ -260,6 +415,27 @@ function ConfirmStep({ controller }: { controller: ReportTagController }) {
           label="Inventory number"
           value={normalizeInventoryNumber(controller.inventoryNumberText)}
         />
+        {controller.rosterMatch.status === 'found' && (
+          <>
+            <InfoRow
+              testID={REPORT_TAG_TEST_IDS.rosterMatchName}
+              label="Rider"
+              value={controller.rosterMatch.entry.riderName}
+            />
+            <InfoRow
+              testID={REPORT_TAG_TEST_IDS.rosterMatchClub}
+              label="Club"
+              value={controller.rosterMatch.entry.clubName}
+            />
+          </>
+        )}
+        {controller.rosterMatch.status === 'not_in_roster' && (
+          <InfoRow
+            testID={REPORT_TAG_TEST_IDS.rosterMatchNotFound}
+            label="Rider"
+            value={ROSTER_MATCH_NOT_FOUND_VALUE}
+          />
+        )}
         <InfoRow label="Reason" value={reasonLabel} />
       </Card>
       <Text style={[styles.consequence, { color: colors.textPrimary }]}>
@@ -375,6 +551,13 @@ const styles = StyleSheet.create({
     paddingVertical: SPACING.sm,
   },
   reasonLabel: { ...TYPOGRAPHY.body, flex: 1 },
+  riderRow: {
+    minHeight: TOUCH_TARGET.primaryControl,
+    borderWidth: BORDER_WIDTH.card,
+    borderRadius: RADIUS.button,
+    paddingHorizontal: SPACING.md,
+    paddingVertical: SPACING.sm,
+  },
   hint: { ...TYPOGRAPHY.support },
   confirmGroup: { gap: SPACING.lg },
   consequence: { ...TYPOGRAPHY.bodyStrong },

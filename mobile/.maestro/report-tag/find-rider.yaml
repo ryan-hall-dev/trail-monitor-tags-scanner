@@ -1,0 +1,48 @@
+# Find rider, happy path: search "Rowan" -> rows are disabled until a reason is chosen -> choose
+# Damaged -> select the Demo Valley Riders rider (TM-00000011) -> confirm shows name and club from
+# the roster -> send -> "Tag reported".
+appId: com.trailmonitortags.scanner.demo
+name: Report a tag - find rider by name
+tags:
+  - report-tag
+---
+- runFlow: ../_shared/launch-clean.yaml
+- runFlow: ../_shared/activate-demo-device.yaml
+- runFlow: _helpers/open-report-tag.yaml
+- runFlow:
+    file: _helpers/open-find-rider.yaml
+    env:
+      RIDER_QUERY: 'Rowan'
+- assertVisible: 'Choose a reason to select a rider.'
+# No reason yet: the rider row is disabled.
+- assertVisible:
+    id: 'report-tag-rider-result-0611b4c073fe9f6b2de3aa64b2b1cbe6f5ee13516e3229b6527aa039ba3395cf'
+    enabled: false
+- tapOn:
+    id: 'report-tag-reason-damaged'
+- assertVisible:
+    id: 'report-tag-rider-result-0611b4c073fe9f6b2de3aa64b2b1cbe6f5ee13516e3229b6527aa039ba3395cf'
+    enabled: true
+- takeScreenshot: report-tag-find-rider-results
+- tapOn:
+    id: 'report-tag-rider-result-0611b4c073fe9f6b2de3aa64b2b1cbe6f5ee13516e3229b6527aa039ba3395cf'
+- extendedWaitUntil:
+    visible:
+      id: 'report-tag-confirm'
+    timeout: 5000
+- assertVisible: 'Inventory number, TM-00000011'
+- assertVisible:
+    id: 'report-tag-roster-match-name'
+    text: '.*Rowan Ashcombe.*'
+- assertVisible:
+    id: 'report-tag-roster-match-club'
+    text: '.*Demo Valley Riders.*'
+- assertVisible: 'Reason, Damaged'
+- takeScreenshot: report-tag-find-rider-confirm
+- tapOn:
+    id: 'report-tag-send-button'
+- extendedWaitUntil:
+    visible:
+      id: 'report-tag-result'
+    timeout: 15000
+- assertVisible: 'Tag reported'

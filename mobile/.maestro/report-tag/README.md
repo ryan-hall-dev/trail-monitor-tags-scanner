@@ -23,20 +23,29 @@ npm run e2e:test -- <simulator-udid> .maestro/report-tag/report-damaged.yaml
 | `TM-00000503`  | Server error: "Something went wrong" (Jest only)                     |
 | other `TM-...` | Reported                                                             |
 
+Find rider flows search the demo roster that `activate-demo-device` already downloads (no extra sync
+step). Fixture riders: `Rowan Ashcombe` in `Demo Valley Riders` (`TM-00000011`, row id suffix
+`0611b4c0...`) and in `Pinewood Pedallers` (`TM-00000012`, `7b620b37...`). `TM-00000099` is in no roster
+row and the fake reports it.
+
 The fake keeps the reported set in memory per app launch, so every flow starts with `launch-clean`.
 
 ## What each flow proves
 
-| Flow                    | Proves                                                                                                                     |
-| ----------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| `report-damaged.yaml`   | Continue disabled when empty; form -> confirm (number, reason, consequence line) -> send -> `Tag reported` -> Done to Home |
-| `already-reported.yaml` | Sending `TM-00000001` twice: second result is `Already reported`                                                           |
-| `tag-not-found.yaml`    | 404 shows `Tag not found`, no success; Try again returns to the form                                                       |
-| `tag-conflict.yaml`     | 409 shows `Tag cannot be reported` with the admin text; only Close, returns to Home                                        |
-| `validation-error.yaml` | `ABC` shows the inline error, Continue disabled; a fixed (lowercase) number continues; Back and Cancel                     |
-| `lock-on-report.yaml`   | Lock on the report screen shows only the lock screen; unlock lands on Home, not the form                                   |
+| Flow                         | Proves                                                                                                                      |
+| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `report-damaged.yaml`        | Continue disabled when empty; form -> confirm (number, reason, consequence line) -> send -> `Tag reported` -> Done to Home  |
+| `already-reported.yaml`      | Sending `TM-00000001` twice: second result is `Already reported`                                                            |
+| `tag-not-found.yaml`         | 404 shows `Tag not found`, no success; Try again returns to the form                                                        |
+| `tag-conflict.yaml`          | 409 shows `Tag cannot be reported` with the admin text; only Close, returns to Home                                         |
+| `validation-error.yaml`      | `ABC` shows the inline error, Continue disabled; a fixed (lowercase) number continues; Back and Cancel                      |
+| `lock-on-report.yaml`        | Lock on the report screen shows only the lock screen; unlock lands on Home, not the form                                    |
+| `find-rider.yaml`            | Find rider by name: rows disabled until a reason is chosen; select rider -> confirm shows name and club -> send -> reported |
+| `find-rider-same-name.yaml`  | Two `Rowan Ashcombe` rows each show their club (Demo Valley Riders, Pinewood Pedallers); the second confirms as TM-00000012 |
+| `number-not-in-roster.yaml`  | Typed `TM-00000099` confirms with `Not in your roster` and can still be sent (reported)                                     |
+| `find-rider-no-results.yaml` | `Zzyzx` shows `No riders found` and the `Rider not in the roster?` hint                                                     |
 
-`_helpers/` holds subflows (`open-report-tag`, `fill-form-and-continue`, `send-report`, `dismiss-keyboard`), only called
+`_helpers/` holds subflows (`open-report-tag`, `open-find-rider`, `fill-form-and-continue`, `send-report`, `dismiss-keyboard`), only called
 with `runFlow`.
 
 ## Not covered here

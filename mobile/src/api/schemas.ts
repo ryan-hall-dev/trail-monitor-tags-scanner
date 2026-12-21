@@ -139,6 +139,10 @@ export const lookupResponseSchema = z
 const rosterRiderSchema = z
   .object({
     qr_id_hash: z.string().regex(SHA256_HEX_PATTERN),
+    // ASSUMED (dad's source, verified 2026-12-21; not yet seen live): the printed number, e.g.
+    // "TM-00000001". Tolerant like `reason`: absent, null or odd-typed becomes absent, never a
+    // dropped row, so a roster without it still syncs.
+    inventory_number: z.string().nullish().catch(undefined),
     ...riderWireFields,
   })
   .transform((rider): RosterEntry => {
@@ -148,6 +152,9 @@ const rosterRiderSchema = z
       riderName: rider.rider_name,
       clubName: rider.club_name,
       tagStatus: rider.tag_status,
+      ...(typeof rider.inventory_number === 'string'
+        ? { inventoryNumber: rider.inventory_number }
+        : {}),
       ...(typeof rider.reason === 'string' ? { reason: rider.reason } : {}),
       ...(emergencyContact === undefined ? {} : { emergencyContact }),
     };

@@ -149,6 +149,15 @@ const SCHEMA_MIGRATIONS: readonly string[] = [
   DELETE FROM roster_entries;
   DELETE FROM roster_meta;
   `,
+  // Adds the printed inventory number (report-tag rider search and number match). Nullable: rows
+  // synced before the backend sent it have none. The roster is cleared so the next sync refills it
+  // with numbers; scan_history is untouched. To reverse: DROP INDEX, then clear the roster again.
+  `
+  ALTER TABLE roster_entries ADD COLUMN inventory_number TEXT;
+  CREATE INDEX roster_entries_by_inventory_number ON roster_entries (inventory_number);
+  DELETE FROM roster_entries;
+  DELETE FROM roster_meta;
+  `,
 ];
 
 const MISSING_DATABASE_FILE_MESSAGE_PATTERN = /not found/i;

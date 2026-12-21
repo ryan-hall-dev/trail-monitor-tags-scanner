@@ -33,11 +33,22 @@ const EXPECTED_RESULT_LABEL_BY_FIXTURE_ID: Record<DemoTagFixtureId, string> = {
   revoked: 'REVOKED (Tag revoked)',
   tag_damaged: 'REVOKED (Tag damaged)',
   unrecognised_status_cancelled: 'UNABLE TO VERIFY (unrecognised status)',
+  similar_name_first_club: 'VALID',
+  similar_name_second_club: 'VALID',
   other_club: 'UNABLE TO VERIFY (other club)',
 };
 
+// Roster-search riders only: no physical QR is needed, and the sheet holds 12 entries.
+export const FIXTURE_IDS_EXCLUDED_FROM_PRINTED_SHEET: readonly DemoTagFixtureId[] = [
+  'similar_name_first_club',
+  'similar_name_second_club',
+];
+
 export function listTestQrSheetEntries(): TestQrSheetEntry[] {
-  const fixtureEntries = DEMO_TAG_FIXTURES.map((fixture) => ({
+  const printedFixtures = DEMO_TAG_FIXTURES.filter(
+    (fixture) => !FIXTURE_IDS_EXCLUDED_FROM_PRINTED_SHEET.includes(fixture.fixtureId),
+  );
+  const fixtureEntries = printedFixtures.map((fixture) => ({
     qrText: fixture.qrText,
     expectedResultLabel: EXPECTED_RESULT_LABEL_BY_FIXTURE_ID[fixture.fixtureId],
     detailLines: [

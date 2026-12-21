@@ -51,6 +51,8 @@ export interface RosterEntry {
   riderName: string;
   clubName: string;
   tagStatus: string;
+  /** The number printed on the tag (e.g. TM-00000001); absent when the backend did not send it. */
+  inventoryNumber?: string;
   reason?: string;
   emergencyContact?: EmergencyContact;
   membershipValidUntil?: string;

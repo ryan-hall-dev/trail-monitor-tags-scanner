@@ -1,0 +1,31 @@
+# Typed number that is not on the roster (TM-00000099, the fake reports it fine): confirm shows
+# "Not in your roster" instead of a rider, and the report can still be sent.
+appId: com.trailmonitortags.scanner.demo
+name: Report a tag - number not in the roster
+tags:
+  - report-tag
+---
+- runFlow: ../_shared/launch-clean.yaml
+- runFlow: ../_shared/activate-demo-device.yaml
+- runFlow: _helpers/open-report-tag.yaml
+- runFlow:
+    file: _helpers/fill-form-and-continue.yaml
+    env:
+      INVENTORY_NUMBER: 'TM-00000099'
+      REASON_TEST_ID: 'report-tag-reason-stolen'
+- assertVisible: 'Inventory number, TM-00000099'
+- assertVisible:
+    id: 'report-tag-roster-match-not-found'
+    text: '.*Not in your roster.*'
+- assertNotVisible:
+    id: 'report-tag-roster-match-name'
+- assertNotVisible:
+    id: 'report-tag-roster-match-club'
+- takeScreenshot: report-tag-not-in-roster
+- tapOn:
+    id: 'report-tag-send-button'
+- extendedWaitUntil:
+    visible:
+      id: 'report-tag-result'
+    timeout: 15000
+- assertVisible: 'Tag reported'

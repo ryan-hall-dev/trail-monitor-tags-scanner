@@ -1,0 +1,22 @@
+# Find rider, no match: "Zzyzx" shows "No riders found" and the "Rider not in the roster?" hint.
+appId: com.trailmonitortags.scanner.demo
+name: Report a tag - find rider, no results
+tags:
+  - report-tag
+---
+- runFlow: ../_shared/launch-clean.yaml
+- runFlow: ../_shared/activate-demo-device.yaml
+- runFlow: _helpers/open-report-tag.yaml
+- runFlow:
+    file: _helpers/open-find-rider.yaml
+    env:
+      RIDER_QUERY: 'Zzyzx'
+- extendedWaitUntil:
+    visible:
+      id: 'report-tag-rider-search-message'
+    timeout: 5000
+- assertVisible: 'No riders found'
+- assertVisible: 'Rider not in the roster?.*'
+- assertNotVisible:
+    id: 'report-tag-rider-result-.*'
+- takeScreenshot: report-tag-find-rider-no-results

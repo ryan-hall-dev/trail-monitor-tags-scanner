@@ -1,0 +1,34 @@
+# Find rider, same name in two clubs: both "Rowan Ashcombe" rows show their own club, so the marshal
+# can tell them apart. Picking the Pinewood Pedallers one (TM-00000012) confirms with that club.
+appId: com.trailmonitortags.scanner.demo
+name: Report a tag - same-name riders in two clubs
+tags:
+  - report-tag
+---
+- runFlow: ../_shared/launch-clean.yaml
+- runFlow: ../_shared/activate-demo-device.yaml
+- runFlow: _helpers/open-report-tag.yaml
+- runFlow:
+    file: _helpers/open-find-rider.yaml
+    env:
+      RIDER_QUERY: 'Rowan Ashcombe'
+- tapOn:
+    id: 'report-tag-reason-lost'
+- assertVisible:
+    id: 'report-tag-rider-result-0611b4c073fe9f6b2de3aa64b2b1cbe6f5ee13516e3229b6527aa039ba3395cf'
+    text: 'Rowan Ashcombe, Demo Valley Riders'
+- assertVisible:
+    id: 'report-tag-rider-result-7b620b37ee89e460db0f03f369e03429583290f13bf6e5b0b96921a3ab0593c4'
+    text: 'Rowan Ashcombe, Pinewood Pedallers'
+- takeScreenshot: report-tag-find-rider-same-name
+- tapOn:
+    id: 'report-tag-rider-result-7b620b37ee89e460db0f03f369e03429583290f13bf6e5b0b96921a3ab0593c4'
+- extendedWaitUntil:
+    visible:
+      id: 'report-tag-confirm'
+    timeout: 5000
+- assertVisible: 'Inventory number, TM-00000012'
+- assertVisible:
+    id: 'report-tag-roster-match-club'
+    text: '.*Pinewood Pedallers.*'
+- assertVisible: 'Reason, Lost'
