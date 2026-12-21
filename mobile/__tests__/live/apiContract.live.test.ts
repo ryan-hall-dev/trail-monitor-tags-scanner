@@ -8,6 +8,9 @@
 // Spends the ONE-TIME activation code: exactly one activate call, never retried. The token stays in
 // memory. The report prints only HTTP statuses, field names, JSON types and schema issue paths,
 // never values (no rider names, phones, tokens, QR text or hashes).
+//
+// TMT_LIVE_TEST_QR_TEXT is OPTIONAL. When set (64 hex) the lookup step and the roster's
+// "test tag hash found" line run; when unset or blank both are skipped and the report says so.
 import { createHash } from 'node:crypto';
 
 import type { ApiCredentials } from '../../src/api/ApiClient';
@@ -19,7 +22,6 @@ import { normalizeActivationCode } from '../../src/session/deviceSession';
 const REQUIRED_ENVIRONMENT_VARIABLE_NAMES = [
   'TMT_LIVE_API_BASE_URL',
   'TMT_LIVE_ACTIVATION_CODE',
-  'TMT_LIVE_TEST_QR_TEXT',
 ] as const;
 const QR_TEXT_PATTERN = /^[0-9a-f]{64}$/i;
 const KNOWN_TAG_STATUSES = ['valid', 'expired', 'revoked'];
@@ -37,16 +39,17 @@ function readLiveEnvironment() {
         'Set them in the shell for this one run (never in a file). See mobile/README.md.',
     );
   }
-  const testQrText = process.env.TMT_LIVE_TEST_QR_TEXT!.trim();
-  if (!QR_TEXT_PATTERN.test(testQrText)) {
-    throw new Error('TMT_LIVE_TEST_QR_TEXT must be the 64-hex QR text of the test tag.');
+  const rawTestQrText = (process.env.TMT_LIVE_TEST_QR_TEXT ?? '').trim();
+  if (rawTestQrText !== '' && !QR_TEXT_PATTERN.test(rawTestQrText)) {
+    throw new Error('TMT_LIVE_TEST_QR_TEXT, when set, must be the 64-hex QR text of the test tag.');
   }
   return {
     apiBaseUrl: process.env.TMT_LIVE_API_BASE_URL!.trim(),
     // Same normalisation as the app's activation (trim + uppercase), so the check sends what a user's
     // typed code would send.
     activationCode: normalizeActivationCode(process.env.TMT_LIVE_ACTIVATION_CODE!),
-    testQrText: testQrText.toLowerCase(),
+    // undefined when the optional variable is unset or blank: lookup is then skipped.
+    testQrText: rawTestQrText === '' ? undefined : rawTestQrText.toLowerCase(),
   };
 }
 
@@ -237,37 +240,47 @@ describe('live API contract (task 6.1)', () => {
 
     if (credentials !== undefined) {
       const authenticatedCredentials = credentials;
-      const testQrIdHash = createHash('sha256')
-        .update(liveEnvironment.testQrText, 'utf8')
-        .digest('hex');
+      const testQrText = liveEnvironment.testQrText;
+      const testQrIdHash =
+        testQrText === undefined
+          ? undefined
+          : createHash('sha256').update(testQrText, 'utf8').digest('hex');
       stepReports.push(
         await runStep('roster', API_PATHS.roster, async () => {
           const rosterDownload = await httpApiClient.downloadRoster(authenticatedCredentials);
-          const containsTestTag = rosterDownload.entries.some(
-            (rosterEntry) => rosterEntry.qrIdHash === testQrIdHash,
-          );
+          const testTagLine =
+            testQrIdHash === undefined
+              ? 'test tag hash check skipped: TMT_LIVE_TEST_QR_TEXT not set'
+              : `test tag hash found in roster: ${rosterDownload.entries.some((rosterEntry) => rosterEntry.qrIdHash === testQrIdHash) ? 'yes' : 'NO'}`;
           return [
             `entries: ${rosterDownload.entries.length}`,
             `cluster name in meta: ${rosterDownload.clubName ? 'yes' : 'NO'}`,
             `valid_until parses as a date: ${Number.isNaN(Date.parse(rosterDownload.validUntil)) ? 'NO' : 'yes'}`,
-            `test tag hash found in roster: ${containsTestTag ? 'yes' : 'NO'}`,
+            testTagLine,
             `rows with a reason: ${rosterDownload.entries.filter((rosterEntry) => rosterEntry.reason !== undefined).length} of ${rosterDownload.entries.length}`,
+            `rows with an inventory number: ${rosterDownload.entries.filter((rosterEntry) => rosterEntry.inventoryNumber !== undefined).length} of ${rosterDownload.entries.length}`,
           ];
         }),
-        await runStep('lookup', API_PATHS.lookup, async () => {
-          const tagLookupResult = await httpApiClient.lookupTag(
-            { qrId: liveEnvironment.testQrText },
-            authenticatedCredentials,
-          );
-          const tagStatus = KNOWN_TAG_STATUSES.includes(tagLookupResult.tagStatus)
-            ? tagLookupResult.tagStatus
-            : 'unrecognised (maps to Unable to verify)';
-          return [
-            `tag_status: ${tagStatus}`,
-            `reason present: ${tagLookupResult.reason === undefined ? 'no' : 'yes'}`,
-            `emergency contact present: ${tagLookupResult.emergencyContact ? 'yes' : 'no'}`,
-          ];
-        }),
+        testQrText === undefined
+          ? {
+              stepName: 'lookup',
+              matchedSchema: true,
+              lines: ['lookup skipped: TMT_LIVE_TEST_QR_TEXT not set'],
+            }
+          : await runStep('lookup', API_PATHS.lookup, async () => {
+              const tagLookupResult = await httpApiClient.lookupTag(
+                { qrId: testQrText },
+                authenticatedCredentials,
+              );
+              const tagStatus = KNOWN_TAG_STATUSES.includes(tagLookupResult.tagStatus)
+                ? tagLookupResult.tagStatus
+                : 'unrecognised (maps to Unable to verify)';
+              return [
+                `tag_status: ${tagStatus}`,
+                `reason present: ${tagLookupResult.reason === undefined ? 'no' : 'yes'}`,
+                `emergency contact present: ${tagLookupResult.emergencyContact ? 'yes' : 'no'}`,
+              ];
+            }),
       );
     }
 

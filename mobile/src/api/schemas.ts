@@ -139,7 +139,7 @@ export const lookupResponseSchema = z
 const rosterRiderSchema = z
   .object({
     qr_id_hash: z.string().regex(SHA256_HEX_PATTERN),
-    // ASSUMED (dad's source, verified 2026-12-21; not yet seen live): the printed number, e.g.
+    // Confirmed live 2026-12-21 (4 of 4 roster rows on the dev API): the printed number, e.g.
     // "TM-00000001". Tolerant like `reason`: absent, null or odd-typed becomes absent, never a
     // dropped row, so a roster without it still syncs.
     inventory_number: z.string().nullish().catch(undefined),
@@ -202,7 +202,7 @@ export const rosterResponseSchema = z
   });
 
 // 200 { data: { status: "reported" | "already_reported", inventory_number, reason, tag_status:
-// "revoked", rider_status } } (from dad, not exercised live: ASSUMED). Only `status` is read. It is
+// "revoked", rider_status } } (confirmed live 2026-12-21 on the dev API; error statuses 401/403/409 not exercised). Only `status` is read. It is
 // open text on purpose: any value other than the two known successes fails the schema (ContractError),
 // so the app never shows "blocked" for a status it does not understand.
 const REPORT_TAG_SUCCESS_STATUSES = ['reported', 'already_reported'] as const;

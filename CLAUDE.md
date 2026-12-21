@@ -11,7 +11,7 @@ An iPhone (Android-ready) Expo / React Native scanner app for Trail Monitor Tags
 - The Trail Monitor Tags platform (owned by Ryan's dad) owns riders, tags, clubs, device activation codes and revocation.
 - This app only consumes the API contract (activate, tag lookup, roster download) documented in `docs/plans/scanner-app-discovery.md` (plus report-tag, see `docs/plans/report-tag.md`).
 - The backend stores no scans. Scan history is device-only.
-- Never change or assume backend behaviour beyond that contract. The shapes and error statuses were verified from the backend source on 2026-12-17; the live run (task 6.1, 2026-12-17) confirmed the success shapes of activate, roster and lookup and the tag hashing. The report-tag live run (task 5.2, 2026-12-21) confirmed report-damage `reported`, `already_reported`, 404 and 422. All other error statuses (401, 403, 409, activate and lookup errors) were not exercised live. Keep `// ASSUMED` only on what is still unconfirmed (live DB/RLS behaviour).
+- Never change or assume backend behaviour beyond that contract. The shapes and error statuses were verified from the backend source on 2026-12-17; the live run (task 6.1, 2026-12-17) confirmed the success shapes of activate, roster and lookup and the tag hashing. The report-tag live run (task 5.2, 2026-12-21) confirmed report-damage `reported`, `already_reported`, 404 and 422, and the roster `inventory_number` field (task 6.2). All other error statuses (401, 403, 409, activate and lookup errors) were not exercised live. Keep `// ASSUMED` only on what is still unconfirmed (live DB/RLS behaviour).
 
 ## Commands (run from `mobile/`)
 
@@ -21,7 +21,7 @@ An iPhone (Android-ready) Expo / React Native scanner app for Trail Monitor Tags
 - `npm run ios`: dev build in the Simulator (no Expo Go; SQLCipher needs a dev build)
 - `npm run ios:e2e`: Release build with the demo variant, for e2e
 - `npm run release:ios:archive`: local production archive for TestFlight. Needs `APPLE_TEAM_ID`, `IOS_BUILD_NUMBER`, `EXPO_PUBLIC_API_BASE_URL` in the shell env only. Never uploads. Shares `ios/` with the dev/e2e scripts, so never run them concurrently
-- `npm run test:live`: live API contract check (plan task 6.1), never part of `npm test`/`check`. Needs `TMT_LIVE_API_BASE_URL`, `TMT_LIVE_ACTIVATION_CODE` (one-time; spent by the single activate call) and `TMT_LIVE_TEST_QR_TEXT` in the shell env only; fails fast if any is missing. Prints statuses and field shapes, never values
+- `npm run test:live`: live API contract check (plan task 6.1), never part of `npm test`/`check`. Needs `TMT_LIVE_API_BASE_URL`, `TMT_LIVE_ACTIVATION_CODE` (one-time; spent by the single activate call) in the shell env only; fails fast if either is missing. `TMT_LIVE_TEST_QR_TEXT` (64 hex) is optional: unset skips the lookup step and the roster tag-hash check. Run `-- apiContract` and `-- reportTag` separately, each spends a code. Prints statuses and field shapes, never values
 - Maestro flows: `mobile/.maestro/`
 
 ## Folder map
