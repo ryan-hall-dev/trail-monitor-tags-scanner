@@ -75,7 +75,7 @@ Source and dad's replies: `docs/feedback/2026-12-21-dad-damaged-tag-reporting.md
 - [x] 4.4 Draft the message to dad: add `inventory_number` to roster rows (needed for session 2 and the confirm match), real inventory number format, optional distinct 409 statuses, what lookup shows after a report — agent: general · files: `docs/feedback/2026-12-21-dad-roster-inventory-number-request.md`
 
 ### Phase 5 — Verify (session 1)
-- [ ] 5.2 Live check (Ryan runs or approves): one report on dad's dev API with a throwaway tag, confirm the dashboard task and that a repeat gives `already_reported`; record the real error statuses seen; gate for any TestFlight build — agent: researcher · files: none (needs Ryan's OK and env vars in the shell only)
+- [x] 5.2 Live check (Ryan runs or approves): one report on dad's dev API with a throwaway tag, confirm the dashboard task and that a repeat gives `already_reported`; record the real error statuses seen; gate for any TestFlight build — agent: researcher · files: none (needs Ryan's OK and env vars in the shell only)
 - [x] 5.1 `npm run check`, `format:check`, `scripts/check-no-demo-in-prod.sh`, `npm run e2e:build`, run all new Maestro flows plus smoke and scanning on the Simulator; report results, fix nothing silently — agent: implementer · files: none (report only; fixes go back to the owning task)
 
 ### Phase 6 — Roster inventory number (session 2, blocked on dad)
@@ -92,7 +92,7 @@ Source and dad's replies: `docs/feedback/2026-12-21-dad-damaged-tag-reporting.md
 
 ## Sessions
 
-- [ ] Session 1 — Report by inventory number (built; only 5.2 live check pending Ryan OK): phases 1-5 · after: none · run: `/build-feature report-tag --session 1`
+- [x] Session 1 — Report by inventory number (built; live check passed 2026-12-21, dashboard and old-QR confirmation pending dad): phases 1-5 · after: none · run: `/build-feature report-tag --session 1`
 - [ ] Session 2 — Find rider in roster: phases 6-8 · after: 1, and dad's roster change (blocked until then) · run: `/build-feature report-tag --session 2`
 
 ## Test plan
@@ -114,3 +114,4 @@ Source and dad's replies: `docs/feedback/2026-12-21-dad-damaged-tag-reporting.md
 ## Log
 
 - 2026-12-21 Session 1 built (tasks 1.1-4.4, 5.1 done). Reviewer: no blockers; fixed failure-result "Cancel" -> "Close", added "Edit number" for 404/422 and no retry for 409/403, confirm announcement, wrapped a comment. Added form-step Cancel (no header back, swipe-back off). Checks: `npm run check` 79 suites / 1536 tests pass, `format:check` clean, `check:no-demo` pass, `e2e:build` ok. Maestro on Simulator: report-tag 6/6, smoke 3/3, scanning 12/12 (`hideKeyboard` fails on the report form in the Simulator, so flows use a tap-title helper). Not done: 5.2 live check on dad's dev API (needs Ryan's explicit OK and a throwaway tag); do not ship to TestFlight before it. Open: App Privacy "identifier" question (Ryan/dad). Not run by hand: VoiceOver, large Dynamic Type, dark mode on device.
+- 2026-12-21 Task 5.2 live check passed on dad's dev API (`npm run test:live -- reportTag`, new `mobile/__tests__/live/reportTag.live.test.ts`, run by Ryan in their own shell with a one-time code and the throwaway tag). Confirmed live: activate 201; first report 200 `reported`; repeat 200 `already_reported`; success body also carries `inventory_number`, `reason`, `tag_status`, `rider_status` (schema ignores the extras); non-existent number 404 with a JSON body (`TagNotFoundError`); malformed number 422 with `errors.inventory_number` (maps to the generic 422 outcome by design). Not exercised live: 401, 403, 409. A first attempt against a stale Expose tunnel URL got a non-JSON 404 on activate (no report sent); the dev URL is the Cloudflare one. Still open: dad to confirm the dashboard replacement task and that scanning the old QR now shows revoked, and the App Privacy "identifier" question. The TestFlight gate for the report endpoint is met, subject to Ryan's OK. Session 2 stays blocked on dad's `inventory_number` roster change.
