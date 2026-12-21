@@ -51,3 +51,27 @@ Proposed build order (for the planning session):
 2. Step 2: "find rider" search in the roster that fills in the inventory number.
 
 Still open with dad: his OK on the above, the error statuses for report-damage (401, 403, 404, 422, 429, nonexistent inventory number), and what a tag lookup shows after a report.
+
+## Dad's answers (2026-12-21, second reply): decisions
+
+Error statuses for `POST /api/v1/tags/report-damage` (from dad; not yet exercised live):
+
+| Status | Meaning |
+|---|---|
+| 401 | Token missing, malformed, unknown or revoked (revoked device also carries `reason: "device_revoked"`; the app reads only the status, 401 stays the only wipe) |
+| 403 | Scanner's cluster has no active clubs |
+| 404 | No tag with that inventory number in the scanner's cluster (a tag in another cluster also gives 404). Body has `reason: "tag_not_found"` |
+| 409 | Tag already replaced, OR already reported with a different reason. Same report again is 200 `already_reported` |
+| 422 | Malformed: inventory number missing or not `TM-...`, or reason missing/unsupported |
+
+429 was not listed by dad; treat any other status as a generic failure.
+
+Decisions:
+
+- **Lost/stolen goes through the roster (dad: "yup this sounds good solution").** The marshal searches the downloaded roster by name, sees the club (and another detail if names clash), the app sends only inventory number and reason. Sync first when online; if the rider is not in the roster, say the report cannot be submitted from the roster.
+- **Rider not in the roster: no workaround in the app.** Do not send name or phone. Dad's manual process: marshal lets the rider continue (benefit of the doubt, no emergency contact available), writes down name, club and phone outside the app, contacts Trail Monitor, and the tag is reissued on the club's request. Possible small hint text in the app only; the app stores nothing.
+- **Parked (needs backend change):** report by Club ID + Club Member Number for riders not in the roster. Not in V1 of this feature.
+- The two-step order stands: step 1 report by inventory number with a confirm step; step 2 roster search.
+- Needs UX in the plan: 409 "already reported with a different reason" and "already replaced" are different messages.
+
+Still open: what a tag lookup shows after a report (revoked? which reason?).
